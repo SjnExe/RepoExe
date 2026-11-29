@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'aisleriot',
   version: '3.22.35',
-  revision: 4,
+  revision: 5,
   auto_update: true,
   update_strategy: 'git_tag',
   arch: ['aarch64', 'arm', 'x86_64', 'i686'],
@@ -28,6 +28,7 @@ export default defineRecipe({
     'libxml2',
     'desktop-file-utils',
     'shared-mime-info',
+    'pulseaudio',
   ],
   deps: ['gtk3', 'guile', 'librsvg', 'libcanberra', 'libxml2'],
   resources: {
@@ -84,7 +85,8 @@ meson setup build \\
   --prefix="\${PREFIX}" \\
   --libdir="\${PREFIX}/lib" \\
   -Dwarning_level=0 \\
-  -Dguile=3.0 \\
+  -Dguile=3.0 \
+  -Dsound=true \\
   -Dtheme_kde=false
 `,
     make: `ninja -C build -j4 -k 0
