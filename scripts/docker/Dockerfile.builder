@@ -11,22 +11,28 @@ ENV DEBIAN_FRONTEND=noninteractive \
     REPO_ROOT=/home/builder/RepoExe
 
 # Pre-create systemd groups and install all Ubuntu base build tools
-RUN groupadd -r systemd-journal -g 999 2>/dev/null || true \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    rm -f /etc/apt/apt.conf.d/docker-clean \
+ && groupadd -r systemd-journal -g 999 2>/dev/null || true \
  && groupadd -r systemd-network -g 998 2>/dev/null || true \
  && useradd -r -g systemd-network -u 998 -d /run/systemd -s /bin/false systemd-network 2>/dev/null || true \
- && apt-get update && apt-get install -yq --no-install-recommends ca-certificates curl gnupg \
- && (curl -fsSL --retry 5 https://apt.llvm.org/llvm-snapshot.gpg.key | tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null || true) \
+ && apt-get update && apt-get install -yq --no-install-recommends ca-certificates curl \
+ && curl -fsSL --retry 5 https://apt.llvm.org/llvm-snapshot.gpg.key -o /etc/apt/trusted.gpg.d/apt.llvm.org.asc \
  && echo "deb https://apt.llvm.org/resolute/ llvm-toolchain-resolute-21 main" | tee /etc/apt/sources.list.d/llvm.list \
  && apt-get update && apt-get install -yq --no-install-recommends \
     zstd locales apt-utils eatmydata sudo git aria2 \
     unzip patch xvfb xauth libgtk-3-dev libcairo2-dev libx11-dev libxext-dev libxrender-dev build-essential cmake ninja-build meson pkg-config gettext intltool itstool shellcheck \
-    proot dpkg-dev gcc g++ clang lld llvm clang-21 lld-21 llvm-21 nasm ruby ruby-dev bison flex gperf guile-3.0 guile-3.0-dev libicu-dev docker.io \
+    proot dpkg-dev gcc g++ clang lld llvm clang-21 lld-21 llvm-21 nasm ruby ruby-dev bison flex gperf guile-3.0 guile-3.0-dev libicu-dev \
     librsvg2-dev libxml2-dev libxml2-utils desktop-file-utils shared-mime-info appstream-util yelp-tools libssl-dev patchelf \
  && locale-gen en_US.UTF-8 \
- && update-locale LANG=en_US.UTF-8 \
- && apt-get autoremove -y \
- && apt-get clean \
- && rm -rf /var/lib/apt/lists/*
+ && update-locale LANG=en_US.UTF-8
+
+# Install latest static Docker CLI binary (DooD client only; no daemon/containerd)
+RUN DOCKER_TGZ=$(curl -fsSL https://download.docker.com/linux/static/stable/x86_64/ | grep -oE 'docker-[0-9]+\.[0-9]+\.[0-9]+\.tgz' | sort -V | tail -n1) \
+ && test -n "${DOCKER_TGZ}" \
+ && curl -fsSL "https://download.docker.com/linux/static/stable/x86_64/${DOCKER_TGZ}" | tar xz -C /usr/local/bin --strip-components=1 docker/docker \
+ && chmod +x /usr/local/bin/docker
 
 # Install sccache for x86_64
 RUN curl -L -sS "https://github.com/mozilla/sccache/releases/download/${SCCACHE_VERSION}/sccache-${SCCACHE_VERSION}-x86_64-unknown-linux-musl.tar.gz" | tar xz -C /tmp \
@@ -62,10 +68,8 @@ RUN curl -fsSL https://bun.sh/install | bash \
  && chmod +x /usr/local/bin/bun
 
 USER builder:builder
-WORKDIR /home/builder
-ENV PATH="/home/builder/.local/bin:${PATH}"
-
 WORKDIR /home/builder/RepoExe
+ENV PATH="/home/builder/.local/bin:${PATH}"
 
 # Install Rust Toolchain & cross targets
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable \
@@ -79,7 +83,8 @@ ENV PATH="/home/builder/.cargo/bin:${PATH}"
 # Install cargo-binstall and use it to install prebuilt cargo-audit binary
 RUN curl -L -sS "https://github.com/cargo-bins/cargo-binstall/releases/latest/download/cargo-binstall-x86_64-unknown-linux-musl.tgz" | tar xz -C /home/builder/.cargo/bin \
  && chmod +x /home/builder/.cargo/bin/cargo-binstall \
- && /home/builder/.cargo/bin/cargo-binstall -y cargo-audit
+ && /home/builder/.cargo/bin/cargo-binstall -y cargo-audit \
+ && rm -f /home/builder/.cargo/bin/cargo-binstall
 
 USER root
 COPY scripts/docker/ndk-patches /tmp/ndk-patches

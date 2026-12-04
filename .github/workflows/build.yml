@@ -211,12 +211,6 @@ jobs:
           find .cache -name "*.tar.gz" -delete 2>/dev/null || true
           sudo chmod -R 777 .sccache .gocache .gomodcache .cargoregistry .cargogit .cache 2>/dev/null || true
 
-      - name: Optimize Docker Daemon Concurrency
-        run: |
-          sudo mkdir -p /etc/docker
-          echo '{"max-concurrent-downloads": 10, "max-concurrent-uploads": 10, "features": {"buildkit": true}}' | sudo tee /etc/docker/daemon.json
-          sudo systemctl restart docker || true
-
       - name: Set up QEMU User Emulation
         uses: docker/setup-qemu-action@v4
 
@@ -261,13 +255,11 @@ jobs:
           if [ "$DOCKER_CHANGED" = "true" ] || ! docker pull "$BUILDER_IMAGE"; then
             echo "🔨 Building builder image locally with buildx bake..."
             REPO_OWNER="${OWNER}" docker buildx bake --load --set '*.cache-to=' builder
-            docker tag "ghcr.io/sjnexe/repoexe-builder:latest" "$BUILDER_IMAGE" 2>/dev/null || true
           fi
 
           if [ "$DOCKER_CHANGED" = "true" ] || ! docker pull "$TESTER_IMAGE"; then
             echo "🔨 Building tester image locally with buildx bake..."
             REPO_OWNER="${OWNER}" docker buildx bake --load --set '*.cache-to=' tester
-            docker tag "ghcr.io/sjnexe/repoexe-tester:latest" "$TESTER_IMAGE" 2>/dev/null || true
           fi
 
       - name: Compile Package Payload
@@ -293,7 +285,7 @@ jobs:
             PKG_LOG="build_logs/${p}_${TARGET_ARCH}.log"
             echo "=== STAGE: COMPILE & PACK (${p} [${TARGET_ARCH}]) ===" >> "${PKG_LOG}"
             echo "--- Compiling & Packing ${p} [${TARGET_ARCH}] ---" | tee -a "${PKG_LOG}"
-            if ! docker run --rm \
+            if ! docker run --rm --init \
               --volume /var/run/docker.sock:/var/run/docker.sock \
               --tmpfs /tmp:exec,mode=1777,size=${{ matrix.tmpfs }}g \
               --volume "${{ github.workspace }}:/home/builder/RepoExe" \
@@ -395,7 +387,7 @@ jobs:
             PKG_LOG="build_logs/${p}_${TARGET_ARCH}.log"
             echo "=== STAGE: TEST (${p} [${TARGET_ARCH}]) ===" >> "${PKG_LOG}"
             echo "--- Smoke Testing ${p} [${TARGET_ARCH}] ---" | tee -a "${PKG_LOG}"
-            if ! docker run --rm \
+            if ! docker run --rm --init \
               --volume /var/run/docker.sock:/var/run/docker.sock \
               --tmpfs /tmp:exec,mode=1777,size=${{ matrix.tmpfs }}g \
               --volume "${{ github.workspace }}:/home/builder/RepoExe" \
@@ -403,9 +395,6 @@ jobs:
               --env GH_TOKEN="${GH_TOKEN}" \
               --env REPO_OWNER="${OWNER}" \
               --env GITHUB_WORKSPACE="${{ github.workspace }}" \
-              --env SCCACHE_DIR="/home/builder/.cache/sccache" \
-              --env SCCACHE_CACHE_SIZE="1G" \
-              --volume "${{ github.workspace }}/.sccache:/home/builder/.cache/sccache" \
               "ghcr.io/${OWNER}/repoexe-builder:latest" \
               bun scripts/cli/build.ts test "pkg/${p}" --arch "${TARGET_ARCH}" "${EXTRA_ARGS[@]}" 2>&1 | tee -a "${PKG_LOG}"; then
               echo "::error:: Smoke test failed for ${p}" | tee -a "${PKG_LOG}"
