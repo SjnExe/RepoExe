@@ -2050,6 +2050,7 @@ export function executeTest(
       const dockerArgs = [
         'run',
         '--rm',
+        '--init',
         '--volume',
         `${hostStagingDir}:${containerPkgDir}:ro`,
         '--workdir',
