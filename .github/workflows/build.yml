@@ -157,10 +157,64 @@ jobs:
       - name: Execute Test Suite
         run: bun test --parallel
 
+  upload-test:
+    name: Upload Test (Version Bump Check)
+    if: >-
+      ${{ github.event_name == 'pull_request'
+      && !contains(github.event.head_commit.message, '[skip upload-test]')
+      && !contains(github.event.pull_request.title, '[skip upload-test]')
+      && !contains(github.event.pull_request.labels.*.name, 'skip-upload-test') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Check modified recipes for existing release assets
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          CHANGED_RECIPES=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" -- 'pkg/*/recipe.ts' || true)
+          if [ -z "$CHANGED_RECIPES" ]; then
+            echo "No package recipes modified."
+            exit 0
+          fi
+          FAILED=0
+          for recipe in $CHANGED_RECIPES; do
+            [ -f "$recipe" ] || continue
+            PKG=$(basename "$(dirname "$recipe")")
+            VER=$(grep -m1 "version:" "$recipe" | sed -E "s/.*version:[[:space:]]*['\"]([^'\"]+)['\"].*/\1/")
+            REV=$(grep -m1 "revision:" "$recipe" | sed -E "s/.*revision:[[:space:]]*([0-9]+).*/\1/")
+            [ -z "$VER" ] && continue
+            [ -z "$REV" ] && REV="1"
+            ASSETS=$(gh release view "$PKG" --json assets --jq '.assets[].name' 2>/dev/null || true)
+            [ -z "$ASSETS" ] && continue
+            if [ "$REV" = "1" ]; then
+              PATTERN="^${PKG}_${VER}(_|-r1_)"
+            else
+              PATTERN="^${PKG}_${VER}-r${REV}_"
+            fi
+            if echo "$ASSETS" | grep -qE "$PATTERN"; then
+              echo "::error::Package '$PKG' version '$VER' (revision $REV) already exists in release '$PKG'. Bump version or revision, or add [skip upload-test]."
+              FAILED=1
+            else
+              echo "✓ $PKG $VER (rev $REV) is not yet published."
+            fi
+          done
+          exit $FAILED
+
   build:
     name: ${{ matrix.name }}
     needs: [generate-matrix, lint-audit, test-suite]
-    if: ${{ !inputs.skip_build && needs.generate-matrix.outputs.matrix != '[]' }}
+    if: >-
+      ${{ !inputs.skip_build
+      && needs.generate-matrix.outputs.matrix != '[]'
+      && !contains(github.event.head_commit.message, '[skip build]')
+      && !contains(github.event.pull_request.title, '[skip build]')
+      && !contains(github.event.pull_request.labels.*.name, 'skip-build') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
