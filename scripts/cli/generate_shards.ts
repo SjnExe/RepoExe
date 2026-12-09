@@ -478,13 +478,13 @@ export async function buildMatrixLayer(
         .map((b) => b.sort((x, y) => x.priority - y.priority));
     }
 
-    for (const batch of batches) {
+    for (const [batchIdx, batch] of batches.entries()) {
       const pkgs = batch.map((b) => b.pkg);
       const first = batch[0];
       const displayName =
         pkgs.length === 1
           ? `${first.pkg}:${first.checkArch}`
-          : `${first.pkg}+${pkgs.length - 1}:${first.checkArch}`;
+          : `batch-${batchIdx + 1} (${pkgs.length} pkgs):${first.checkArch}`;
 
       shards.push({
         name: displayName,
