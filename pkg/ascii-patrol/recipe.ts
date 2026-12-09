@@ -36,10 +36,10 @@ case "\${TARGET_ARCH:-aarch64}" in
   i686) CXX_BIN="\${NDK_BIN}/i686-linux-android24-clang++" ;;
   *) echo "Unsupported TARGET_ARCH: \${TARGET_ARCH}" >&2; exit 1 ;;
 esac
-make -j4 \\
+TARGET_ARCH="" make -j4 \\
   CXX="\${CXX_BIN}" \\
   LD="\${CXX_BIN}" \\
-  CXXFLAGS="-Wno-multichar -O3 -D NIX -I\${PREFIX}/include \${CXXFLAGS:-}" \\
+  CXXFLAGS="-Wno-multichar -Wno-c++11-narrowing -O3 -D NIX -I\${PREFIX}/include \${CXXFLAGS:-}" \\
   LDFLAGS="-L\${PREFIX}/lib \${LDFLAGS:-}" \\
   LIBS="-L\${PREFIX}/lib -lX11 -lXi -lpulse"
 `,
