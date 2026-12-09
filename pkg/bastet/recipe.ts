@@ -29,7 +29,7 @@ export default defineRecipe({
   },
   phases: {
     prepare: `sed -i 's/\$(CXX) -MM/\$(CXX) \$(CXXFLAGS) -MM/' Makefile
-sed -i 's|<boost/tr1/tr1/unordered_set>|<unordered_set>|; s|std::tr1::unordered_set|std::unordered_set|' BastetBlockChooser.hpp
+sed -i 's|<boost/tr1/tr1/unordered_set>|<boost/unordered_set.hpp>|; s|std::tr1::unordered_set|boost::unordered_set|' BastetBlockChooser.hpp
 `,
     make: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -42,7 +42,7 @@ esac
 CXX="\${NDK_BIN}/\${CLANG_PREFIX}-clang++"
 TARGET_ARCH="" make -j4 bastet \\
   CXX="\${CXX}" \\
-  CXXFLAGS="\${CXXFLAGS} -DNDEBUG -Wall -I\${PREFIX}/include -I\${PREFIX}/include/ncursesw" \\
+  CXXFLAGS="\${CXXFLAGS} -std=c++11 -DNDEBUG -Wall -I\${PREFIX}/include -I\${PREFIX}/include/ncursesw" \\
   LDFLAGS="\${LDFLAGS} -L\${PREFIX}/lib -lncursesw -lboost_program_options"
 `,
     install: `install -Dm755 bastet "\${DESTDIR}\${PREFIX}/bin/bastet"
