@@ -72,7 +72,7 @@ export CFLAGS="-Wno-error \${CFLAGS:-}"
 `,
     make: `make -j4
 `,
-    install: `make install DESTDIR="\${DESTDIR}"
+    install: `make install DESTDIR="\${DESTDIR}" || exit $?
 rm -rf "\${PREFIX}/host-bin"
 rm -f "\${PREFIX}/bin/glib-compile-resources" "\${DESTDIR}\${PREFIX}/bin/glib-compile-resources"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
@@ -93,7 +93,7 @@ READELF_OUT="$(env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH")"
 echo "$READELF_OUT"
 HOST_ARCH="$(uname -m)"
 ELF_MACHINE="$(printf '%s\\n' "$READELF_OUT" | awk -F: '/Machine:/ {gsub(/^[ \\t]+|[ \\t]+$/, "", $2); print $2}')"
-if { [ "$HOST_ARCH" = "x86_64" ] && [ "$ELF_MACHINE" = "Advanced Micro Devices X86-64" ]; } || \\
+if { [ "$HOST_ARCH" = "x86_64" ] && [ "$ELF_MACHINE" = "Advanced Micro Devices X86-64" ] && [ -e /system/bin/linker64 ]; } || \\
    { { [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; } && [ "$ELF_MACHINE" = "AArch64" ] && [ -e /system/bin/linker64 ]; }; then
   env -u LD_LIBRARY_PATH "$BIN_PATH" --help >/dev/null
 fi
