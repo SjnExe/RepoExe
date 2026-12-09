@@ -47,13 +47,13 @@ export ac_cv_func_malloc_0_nonnull=yes
 export ac_cv_func_realloc_0_nonnull=yes
 ./configure \\
   --build=i686-pc-linux-gnu \\
-  --host=arm-unknown-linux-gnueabi \\
+  --host="\${TARGET_TUPLE}" \\
   --prefix="\${PREFIX}" \\
   --with-ncurses-include-dir="\${PREFIX}/include" \\
   --with-prefsdir="\${PREFIX}/etc" \\
   --with-scoresdir="\${PREFIX}/var/games"
 `,
-    make: `make -j4
+    make: `TARGET_ARCH="" make -j4
 `,
     install: `install -Dm755 freesweep "\${DESTDIR}\${PREFIX}/bin/freesweep"
 install -Dm644 sweeprc "\${DESTDIR}\${PREFIX}/etc/sweeprc"
