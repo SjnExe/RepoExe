@@ -43,7 +43,8 @@ cmake -B build -G Ninja \\
   -DCMAKE_BUILD_TYPE=Release \\
   -DCMAKE_INSTALL_PREFIX="\${PREFIX}" \\
   -DCMAKE_FIND_ROOT_PATH="\${PREFIX}" \\
-  -DCMAKE_PREFIX_PATH="\${PREFIX}"
+  -DCMAKE_PREFIX_PATH="\${PREFIX}" \\
+  -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 `,
     make: `ninja -C build -j4
 `,

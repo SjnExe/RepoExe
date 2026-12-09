@@ -28,6 +28,8 @@ export default defineRecipe({
     tmpfs: 2,
   },
   phases: {
+    prepare: `sed -i '1i #include <netinet/in.h>' network.c
+`,
     make: `NDK_BIN="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 case "\${TARGET_ARCH:-aarch64}" in
   aarch64|arm64) CC_BIN="\${NDK_BIN}/aarch64-linux-android24-clang" ;;
@@ -38,7 +40,7 @@ case "\${TARGET_ARCH:-aarch64}" in
 esac
 SDL_CFLAGS="$(pkg-config --cflags sdl 2>/dev/null || echo "-I\${PREFIX}/include/SDL -D_GNU_SOURCE=1 -D_REENTRANT")"
 SDL_LIBS="$(pkg-config --libs sdl 2>/dev/null || echo "-L\${PREFIX}/lib -lSDL")"
-make -j4 \\
+TARGET_ARCH="" make -j4 \\
   SDL=yes \\
   CC="\${CC_BIN}" \\
   PREFIX="\${PREFIX}" \\
