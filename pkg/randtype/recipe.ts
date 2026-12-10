@@ -42,7 +42,8 @@ make -j4 randtype \\
   CFLAGS="\${CFLAGS} -Wall -O2 -I\${PREFIX}/include" \\
   LIBS="\${LDFLAGS} -L\${PREFIX}/lib -lz"
 `,
-    install: `install -Dm755 randtype "\${DESTDIR}\${PREFIX}/bin/randtype"
+    install: `set -e
+install -Dm755 randtype "\${DESTDIR}\${PREFIX}/bin/randtype"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/randtype" 2>/dev/null || true
 fi
@@ -63,7 +64,7 @@ ELF_MACHINE="$(env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH" | awk -F: '/Machine
 if { [ "$HOST_ARCH" = "x86_64" ] && echo "$ELF_MACHINE" | grep -qi "X86-64"; } || \\
    { { [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; } && echo "$ELF_MACHINE" | grep -qi "AArch64"; }; then
   OUT="$(env -u LD_LIBRARY_PATH "$BIN_PATH" -h 2>&1 || true)"
-  echo "$OUT" | grep -qi "randtype"
+  echo "$OUT" | grep -q "^Usage:"
 fi
 `,
   },
