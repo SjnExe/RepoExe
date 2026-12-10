@@ -52,7 +52,8 @@ cmake -B build -G Ninja \\
 `,
     make: `cmake --build build -j4 --target leelaz
 `,
-    install: `install -Dm755 build/leelaz "\${DESTDIR}\${PREFIX}/bin/leelaz"
+    install: `set -e
+install -Dm755 build/leelaz "\${DESTDIR}\${PREFIX}/bin/leelaz"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/leelaz" 2>/dev/null || true
 fi
