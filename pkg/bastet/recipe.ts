@@ -20,8 +20,8 @@ export default defineRecipe({
   build_system: 'make',
   source: 'https://github.com/fph/bastet.git#{version}',
   formats: ['apt'],
-  build_deps: ['ncurses', 'boost', 'boost-headers'],
-  deps: ['ncurses', 'boost'],
+  build_deps: ['ncurses', 'boost', 'boost-headers', 'boost-static'],
+  deps: ['ncurses'],
   resources: {
     zram: 0,
     swap: 0,
@@ -43,7 +43,7 @@ CXX="\${NDK_BIN}/\${CLANG_PREFIX}-clang++"
 TARGET_ARCH="" make -j4 bastet \\
   CXX="\${CXX}" \\
   CXXFLAGS="\${CXXFLAGS} -std=c++11 -DNDEBUG -Wall -I\${PREFIX}/include -I\${PREFIX}/include/ncursesw" \\
-  LDFLAGS="\${LDFLAGS} -L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib -lncursesw -lboost_program_options"
+  LDFLAGS="\${LDFLAGS} -L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib -lncursesw \${PREFIX}/lib/libboost_program_options.a -static-libstdc++"
 `,
     install: `install -Dm755 bastet "\${DESTDIR}\${PREFIX}/bin/bastet"
 install -Dm644 bastet.6 "\${DESTDIR}\${PREFIX}/share/man/man6/bastet.6"
