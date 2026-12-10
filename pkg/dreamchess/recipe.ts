@@ -20,8 +20,8 @@ export default defineRecipe({
   build_system: 'custom',
   source: 'https://github.com/dreamchess/dreamchess.git#{version}',
   formats: ['apt'],
-  build_deps: ['sdl2', 'sdl2-image', 'sdl2-mixer', 'mesa', 'glew', 'libexpat'],
-  deps: ['sdl2', 'sdl2-image', 'sdl2-mixer', 'mesa', 'glew', 'libexpat'],
+  build_deps: ['sdl2', 'sdl2-image', 'sdl2-mixer', 'mesa', 'libglvnd', 'glew', 'libexpat'],
+  deps: ['sdl2', 'sdl2-image', 'sdl2-mixer', 'mesa', 'libglvnd', 'glew', 'libexpat'],
   resources: {
     zram: 0,
     swap: 0,
@@ -44,6 +44,8 @@ cmake -B build -G Ninja \\
   -DCMAKE_INSTALL_PREFIX="\${PREFIX}" \\
   -DCMAKE_FIND_ROOT_PATH="\${PREFIX}" \\
   -DCMAKE_PREFIX_PATH="\${PREFIX}" \\
+  -DOPENGL_INCLUDE_DIR="\${PREFIX}/include" \\
+  -DOPENGL_gl_LIBRARY="\${PREFIX}/lib/libGL.so" \\
   -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 `,
     make: `ninja -C build -j4
