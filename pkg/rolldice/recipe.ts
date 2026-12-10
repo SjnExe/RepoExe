@@ -42,7 +42,8 @@ make -j4 \\
   CFLAGS="\${CFLAGS} -I\${PREFIX}/include" \\
   LDFLAGS="\${LDFLAGS} -L\${PREFIX}/lib"
 `,
-    install: `install -Dm755 rolldice "\${DESTDIR}\${PREFIX}/bin/rolldice"
+    install: `set -e
+install -Dm755 rolldice "\${DESTDIR}\${PREFIX}/bin/rolldice"
 install -Dm644 rolldice.6 "\${DESTDIR}\${PREFIX}/share/man/man6/rolldice.6"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/rolldice" 2>/dev/null || true
