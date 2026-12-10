@@ -36,7 +36,6 @@ concurrency:
 
 permissions:
   contents: write
-  issues: write
   pages: write
   pull-requests: read
   id-token: write
@@ -652,6 +651,11 @@ jobs:
     needs: [generate-matrix, lint-audit, test-suite, upload-test, build]
     if: always()
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      pull-requests: read
     steps:
       - name: Verify Pipeline Gate
         id: gate
@@ -687,19 +691,31 @@ jobs:
           echo "failed=${FAILED}" >> "$GITHUB_OUTPUT"
           echo "failed_jobs=${FAILED_JOBS# }" >> "$GITHUB_OUTPUT"
 
-      - name: Report Auto-Update PR Failure Issue
+      - name: Sync Auto-Update PR Failure Issue
         if: >-
-          steps.gate.outputs.failed == '1'
-          && github.event_name == 'pull_request'
+          github.event_name == 'pull_request'
           && (startsWith(github.head_ref, 'update/') || contains(github.event.pull_request.title, '[auto-update]'))
         env:
           GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
+          GH_REPO: ${{ github.repository }}
+          FAILED: ${{ steps.gate.outputs.failed }}
           PR_NUM: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           FAILED_JOBS: ${{ steps.gate.outputs.failed_jobs }}
         run: |
+          ISSUE_TITLE="[auto-update] PR #${PR_NUM} failed verification"
+          EXISTING_ISSUE=$(gh issue list --state open --search "in:title \"${ISSUE_TITLE}\"" --json number,title \
+            --jq ".[] | select(.title == \"${ISSUE_TITLE}\") | .number" | head -n 1)
+
+          if [ "${FAILED}" != "1" ]; then
+            if [ -n "${EXISTING_ISSUE}" ]; then
+              gh issue close "${EXISTING_ISSUE}" --comment "Resolved by passing verification in ${RUN_URL}." || true
+            fi
+            exit 0
+          fi
+
           gh label create "auto-update-failure" --color "d73a4a" --description "Automated package update PR failed verification" --force 2>/dev/null || true
 
           FAILED_DETAILS=$(gh run view "${{ github.run_id }}" --json jobs \
@@ -707,10 +723,6 @@ jobs:
           if [ -z "${FAILED_DETAILS}" ]; then
             FAILED_DETAILS="- Failed jobs: \`${FAILED_JOBS}\`"
           fi
-
-          ISSUE_TITLE="[auto-update] PR #${PR_NUM} failed verification"
-          EXISTING_ISSUE=$(gh issue list --state open --search "in:title \"${ISSUE_TITLE}\"" --json number,title \
-            --jq ".[] | select(.title == \"${ISSUE_TITLE}\") | .number" | head -n 1 || true)
 
           BODY=$(printf "Auto-update PR #%s failed pipeline verification.\n\n- **PR:** %s\n- **Title:** %s\n- **Run:** %s\n\n### Failing Jobs\n%s\n" \
             "${PR_NUM}" "${PR_URL}" "${PR_TITLE}" "${RUN_URL}" "${FAILED_DETAILS}")
@@ -733,13 +745,22 @@ jobs:
     needs: [build-gate, publish-site, deploy-pages]
     if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
+    concurrency:
+      group: notify-main-failure
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
     steps:
       - name: Update Main Pipeline Failure Issue
         env:
           GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
+          GH_REPO: ${{ github.repository }}
           RES_GATE: ${{ needs.build-gate.result }}
           RES_PUBLISH: ${{ needs.publish-site.result }}
           RES_DEPLOY: ${{ needs.deploy-pages.result }}
+          RUN_NUMBER: ${{ github.run_number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           HEAD_SHA: ${{ github.sha }}
         run: |
@@ -752,11 +773,21 @@ jobs:
 
           ISSUE_TITLE="[CI] Main branch pipeline failure"
           EXISTING_ISSUE=$(gh issue list --state open --search "in:title \"${ISSUE_TITLE}\"" --json number,title \
-            --jq ".[] | select(.title == \"${ISSUE_TITLE}\") | .number" | head -n 1 || true)
+            --jq ".[] | select(.title == \"${ISSUE_TITLE}\") | .number" | head -n 1)
+
+          if [ -n "${EXISTING_ISSUE}" ]; then
+            MAX_RECORDED_RUN=$({ gh issue view "${EXISTING_ISSUE}" --json body,comments \
+              --jq '[.body, (.comments[].body)] | join("\n")' 2>/dev/null || true; } | \
+              grep -oE 'main-run-number:[0-9]+' | cut -d: -f2 | sort -n | tail -n 1)
+            if [ -n "${MAX_RECORDED_RUN}" ] && [ "${RUN_NUMBER}" -lt "${MAX_RECORDED_RUN}" ]; then
+              echo "Skipping stale main run #${RUN_NUMBER} (recorded #${MAX_RECORDED_RUN})."
+              exit 0
+            fi
+          fi
 
           if [ "${FAILED}" -eq 0 ]; then
-            if [ -n "${EXISTING_ISSUE}" ]; then
-              gh issue close "${EXISTING_ISSUE}" --comment "Resolved by \`main\` run ${RUN_URL} (\`${HEAD_SHA}\`)." || true
+            if [ -n "${EXISTING_ISSUE}" ] && [ "${RES_GATE}" = "success" ] && [ "${RES_PUBLISH}" = "success" ] && [ "${RES_DEPLOY}" = "success" ]; then
+              gh issue close "${EXISTING_ISSUE}" --comment "Resolved by \`main\` run ${RUN_URL} (\`${HEAD_SHA}\`)."
             fi
             exit 0
           fi
@@ -767,11 +798,11 @@ jobs:
             FAILED_DETAILS="- build-gate: ${RES_GATE}, publish-site: ${RES_PUBLISH}, deploy-pages: ${RES_DEPLOY}"
           fi
 
-          BODY=$(printf "A \`main\` push pipeline failed on commit \`%s\`.\n\n- **Run:** %s\n\n### Failing Jobs\n%s\n" \
-            "${HEAD_SHA}" "${RUN_URL}" "${FAILED_DETAILS}")
+          BODY=$(printf "A \`main\` push pipeline failed on commit \`%s\`.\n\n- **Run:** %s\n\n### Failing Jobs\n%s\n\n<!-- main-run-number:%s -->\n" \
+            "${HEAD_SHA}" "${RUN_URL}" "${FAILED_DETAILS}" "${RUN_NUMBER}")
 
           if [ -n "${EXISTING_ISSUE}" ]; then
-            gh issue comment "${EXISTING_ISSUE}" --body "${BODY}" || true
+            gh issue comment "${EXISTING_ISSUE}" --body "${BODY}"
           else
-            gh issue create --title "${ISSUE_TITLE}" --body "${BODY}" || true
+            gh issue create --title "${ISSUE_TITLE}" --body "${BODY}"
           fi

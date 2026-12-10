@@ -31,6 +31,16 @@ export function resolveAptBaseUrl(repository = process.env.GITHUB_REPOSITORY || 
   return 'https://sjnexe.github.io/RepoExe/apt';
 }
 
+/** Parses the `Components:` header from an APT `Release` file. */
+export function parseReleaseComponents(releaseContent: string): string[] {
+  for (const line of releaseContent.split(/\r?\n/)) {
+    if (line.startsWith('Components:')) {
+      return line.slice('Components:'.length).trim().split(/\s+/).filter(Boolean);
+    }
+  }
+  return [];
+}
+
 /** Parses an APT `Packages` index into a map of package name to highest published version. */
 export function parsePackagesIndex(content: string): Map<string, string> {
   const packages = new Map<string, string>();
@@ -156,7 +166,7 @@ export function loadAllRecipes(pkgRoot = resolve('pkg')): PackageRecipe[] {
 
 export async function fetchLivePackagesByArch(
   aptBaseUrl: string,
-  components: readonly string[] = DEFAULT_COMPONENTS,
+  components?: readonly string[],
   arches: readonly string[] = TARGET_ARCHES,
 ): Promise<Record<string, Map<string, string>>> {
   const byArch: Record<string, Map<string, string>> = {};
@@ -164,8 +174,20 @@ export async function fetchLivePackagesByArch(
     byArch[arch] = new Map<string, string>();
   }
 
+  let targetComponents = components;
+  if (!targetComponents) {
+    const releaseUrl = `${aptBaseUrl}/dists/stable/Release`;
+    const releaseRes = await fetch(releaseUrl);
+    if (!releaseRes.ok) {
+      throw new Error(`Failed to fetch APT Release ${releaseUrl}: HTTP ${releaseRes.status}`);
+    }
+    const releaseText = await releaseRes.text();
+    const discovered = parseReleaseComponents(releaseText);
+    targetComponents = discovered.length > 0 ? discovered : DEFAULT_COMPONENTS;
+  }
+
   const tasks: Array<Promise<void>> = [];
-  for (const component of components) {
+  for (const component of targetComponents) {
     for (const arch of arches) {
       const url = `${aptBaseUrl}/dists/stable/${component}/binary-${arch}/Packages`;
       tasks.push(
@@ -192,29 +214,36 @@ export async function fetchLivePackagesByArch(
 }
 
 if (import.meta.main) {
-  const args = process.argv.slice(2);
-  const jsonFlag = args.includes('--json');
-  const markdownFlag = args.includes('--markdown');
-  const baseUrlIdx = args.indexOf('--base-url');
-  const baseUrl =
-    baseUrlIdx !== -1 && args[baseUrlIdx + 1]
-      ? args[baseUrlIdx + 1].replace(/\/+$/, '')
-      : resolveAptBaseUrl();
+  try {
+    const args = process.argv.slice(2);
+    const jsonFlag = args.includes('--json');
+    const markdownFlag = args.includes('--markdown');
+    const baseUrlIdx = args.indexOf('--base-url');
+    const baseUrl =
+      baseUrlIdx !== -1 && args[baseUrlIdx + 1]
+        ? args[baseUrlIdx + 1].replace(/\/+$/, '')
+        : resolveAptBaseUrl();
 
-  const recipes = loadAllRecipes();
-  const publishedByArch = await fetchLivePackagesByArch(baseUrl);
-  const drift = findRepoDrift(recipes, publishedByArch);
+    const recipes = loadAllRecipes();
+    const publishedByArch = await fetchLivePackagesByArch(baseUrl);
+    const drift = findRepoDrift(recipes, publishedByArch);
 
-  if (jsonFlag) {
-    console.log(JSON.stringify({ baseUrl, totalRecipes: recipes.length, drift }, null, 2));
-  } else if (markdownFlag) {
-    console.log(formatDriftMarkdown(drift));
-  } else if (drift.length === 0) {
-    console.log(`✓ All ${recipes.length} recipes are synced with ${baseUrl}`);
-  } else {
-    console.error(`✗ Found ${drift.length} out-of-sync package entries against ${baseUrl}:`);
-    console.error(formatDriftMarkdown(drift));
+    if (jsonFlag) {
+      console.log(JSON.stringify({ baseUrl, totalRecipes: recipes.length, drift }, null, 2));
+    } else if (markdownFlag) {
+      console.log(formatDriftMarkdown(drift));
+    } else if (drift.length === 0) {
+      console.log(`✓ All ${recipes.length} recipes are synced with ${baseUrl}`);
+    } else {
+      console.error(`✗ Found ${drift.length} out-of-sync package entries against ${baseUrl}:`);
+      console.error(formatDriftMarkdown(drift));
+    }
+
+    process.exit(drift.length > 0 ? 1 : 0);
+  } catch (err) {
+    console.error(
+      `Error checking APT repository sync: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    process.exit(2);
   }
-
-  process.exit(drift.length > 0 ? 1 : 0);
 }
