@@ -55,7 +55,7 @@ jobs:
       - name: Purge Merged PR Caches
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
         run: |
           echo "🧹 Cleaning up merged PR action caches..."
           gh api "repos/${{ github.repository }}/actions/caches?per_page=100" --jq '.actions_caches[] | select(.ref | startswith("refs/pull/")) | .id' | while read -r cache_id; do
@@ -90,7 +90,7 @@ jobs:
           FORCE_REBUILD: ${{ inputs.force }}
           GITHUB_BASE_REF: ${{ github.base_ref }}
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
         run: |
           JSON_OUT="$(bun run shards)"
           MATRIX="$(echo "$JSON_OUT" | jq -c '.matrix')"
@@ -356,7 +356,7 @@ jobs:
 
       - name: Compile Package Payload
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
           PKG_NAME: ${{ matrix.package }}
           PKG_NAMES: ${{ matrix.packages || matrix.package }}
           TARGET_ARCH: ${{ matrix.arch }}
@@ -458,7 +458,7 @@ jobs:
         id: test_step
         if: '!cancelled()'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
           PKG_NAME: ${{ matrix.package }}
           PKG_NAMES: ${{ matrix.packages || matrix.package }}
           TARGET_ARCH: ${{ matrix.arch }}
@@ -570,7 +570,7 @@ jobs:
 
       - name: Build Full Site & Repository Indexes
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           REQUIRE_APT_SIGNING: 'true'
         run: |
@@ -617,7 +617,7 @@ jobs:
 
       - name: Prune Outdated Release Assets & Tags
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
         run: |
           bun run prune
 
