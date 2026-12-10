@@ -43,7 +43,8 @@ make -j4 uci2wb \\
   CFLAGS="\${CFLAGS} -O2 -Wall -Wno-parentheses" \\
   LDFLAGS="\${LDFLAGS} -pthread"
 `,
-    install: `install -Dm755 uci2wb "\${DESTDIR}\${PREFIX}/bin/uci2wb"
+    install: `set -e
+install -Dm755 uci2wb "\${DESTDIR}\${PREFIX}/bin/uci2wb"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/uci2wb" 2>/dev/null || true
 fi
