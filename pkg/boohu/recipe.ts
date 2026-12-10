@@ -43,7 +43,8 @@ if [ ! -f go.mod ]; then
 fi
 CGO_ENABLED=1 GOOS=android GOARCH="\${GOARCH}" CC="\${CC}" go build -o boohu .
 `,
-    install: `install -Dm755 boohu "\${DESTDIR}\${PREFIX}/bin/boohu"
+    install: `set -e
+install -Dm755 boohu "\${DESTDIR}\${PREFIX}/bin/boohu"
 install -Dm644 boohu.6 "\${DESTDIR}\${PREFIX}/share/man/man6/boohu.6"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/boohu" 2>/dev/null || true
@@ -59,12 +60,13 @@ if [ -z "$BIN_PATH" ]; then
   echo "Error: boohu executable not found" >&2
   exit 1
 fi
-env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH"
+env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH" || exit 1
 HOST_ARCH="$(uname -m)"
-ELF_MACHINE="$(env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH" | awk -F: '/Machine:/ {print $2}')"
+ELF_MACHINE="$(env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH" | awk -F: '/Machine:/ {print $2}')" || exit 1
 if { [ "$HOST_ARCH" = "x86_64" ] && echo "$ELF_MACHINE" | grep -qi "X86-64"; } || \\
    { { [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; } && echo "$ELF_MACHINE" | grep -qi "AArch64"; }; then
-  env -u LD_LIBRARY_PATH "$BIN_PATH" -h >/dev/null 2>&1 || true
+  OUT="$(env -u LD_LIBRARY_PATH "$BIN_PATH" -h 2>&1 || true)"
+  echo "$OUT" | grep -qi "boohu"
 fi
 `,
   },
