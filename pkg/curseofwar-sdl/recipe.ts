@@ -28,7 +28,7 @@ export default defineRecipe({
     tmpfs: 2,
   },
   phases: {
-    prepare: `sed -i '1i #include <netinet/in.h>' network.c
+    prepare: `sed -i '1i #include <netinet/in.h>' network.h network.c client.c
 `,
     make: `NDK_BIN="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 case "\${TARGET_ARCH:-aarch64}" in
