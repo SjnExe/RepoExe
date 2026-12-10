@@ -186,22 +186,58 @@ jobs:
           for recipe in $CHANGED_RECIPES; do
             [ -f "$recipe" ] || continue
             PKG=$(basename "$(dirname "$recipe")")
-            VER=$(grep -m1 "version:" "$recipe" | sed -E "s/.*version:[[:space:]]*['\"]([^'\"]+)['\"].*/\1/")
-            REV=$(grep -m1 "revision:" "$recipe" | sed -E "s/.*revision:[[:space:]]*([0-9]+).*/\1/")
-            [ -z "$VER" ] && continue
-            [ -z "$REV" ] && REV="1"
-            ASSETS=$(gh release view "$PKG" --json assets --jq '.assets[].name' 2>/dev/null || true)
-            [ -z "$ASSETS" ] && continue
-            if [ "$REV" = "1" ]; then
-              PATTERN="^${PKG}_${VER}(_|-r1_)"
-            else
-              PATTERN="^${PKG}_${VER}-r${REV}_"
+            META=$(python3 -c '
+          import re, sys
+          text = open(sys.argv[1], encoding="utf-8").read()
+          consts = dict(re.findall(r"(?:export\s+)?const\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*[\x27\"]([^\x27\"]+)[\x27\"]", text))
+          m_ver = re.search(r"\bversion:\s*(?:[\x27\"]([^\x27\"]+)[\x27\"]|([A-Za-z_][A-Za-z0-9_]*))", text)
+          ver = (m_ver.group(1) or consts.get(m_ver.group(2), "")) if m_ver else ""
+          m_rev = re.search(r"\brevision:\s*(\d+)", text)
+          rev = int(m_rev.group(1)) if m_rev else 0
+          m_epoch = re.search(r"\bepoch:\s*(\d+)", text)
+          epoch = int(m_epoch.group(1)) if m_epoch else 0
+          if ver:
+              ver_body = f"{ver}-{rev}" if rev > 0 else ver
+              deb_ver = f"{epoch}_{ver_body}" if epoch > 0 else ver_body
+              print(f"{ver}\t{rev}\t{deb_ver}")
+          ' "$recipe")
+            [ -z "$META" ] && continue
+            IFS=$'\t' read -r VER REV DEB_VER <<< "$META"
+
+            ASSETS=""
+            LOOKUP_OK=0
+            ERR_MSG=""
+            ERR_FILE=$(mktemp)
+            for attempt in 1 2; do
+              if ASSETS=$(gh release view "$PKG" --json assets --jq '.assets[].name' 2>"$ERR_FILE"); then
+                LOOKUP_OK=1
+                break
+              fi
+              ERR_MSG=$(cat "$ERR_FILE")
+              if echo "$ERR_MSG" | grep -qiE "release not found|not found"; then
+                LOOKUP_OK=2
+                break
+              fi
+              [ "$attempt" -lt 2 ] && sleep 2
+            done
+            rm -f "$ERR_FILE"
+
+            if [ "$LOOKUP_OK" = "0" ]; then
+              echo "::error::Failed to query release '$PKG': $ERR_MSG"
+              FAILED=1
+              continue
             fi
-            if echo "$ASSETS" | grep -qE "$PATTERN"; then
-              echo "::error::Package '$PKG' version '$VER' (revision $REV) already exists in release '$PKG'. Bump version or revision, or add [skip upload-test]."
+            if [ "$LOOKUP_OK" = "2" ] || [ -z "$ASSETS" ]; then
+              echo "✓ Release '$PKG' has no existing assets."
+              continue
+            fi
+
+            PATTERN="^${PKG}_${DEB_VER}_"
+            if echo "$ASSETS" | grep -qF "${PKG}_${DEB_VER}_" || echo "$ASSETS" | grep -qE "$PATTERN"; then
+              echo "::error::Package '$PKG' version '$DEB_VER' (version $VER, revision $REV) already exists in release '$PKG'. Bump version or revision, or add [skip upload-test]."
               FAILED=1
             else
-              echo "✓ $PKG $VER (rev $REV) is not yet published."
+              echo "✓ $PKG $DEB_VER is not yet published."
             fi
           done
           exit $FAILED
