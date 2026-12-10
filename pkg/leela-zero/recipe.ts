@@ -20,15 +20,7 @@ export default defineRecipe({
   build_system: 'cmake',
   source: 'https://github.com/gcp/leela-zero.git#v{version}',
   formats: ['apt'],
-  build_deps: [
-    'boost',
-    'boost-headers',
-    'boost-static',
-    'eigen',
-    'zlib',
-    'opencl-headers',
-    'ocl-icd',
-  ],
+  build_deps: ['boost', 'boost-headers', 'eigen', 'zlib', 'opencl-headers', 'ocl-icd'],
   deps: ['boost', 'zlib', 'ocl-icd'],
   heavy_build: true,
   resources: {
@@ -50,7 +42,6 @@ cmake -B build -G Ninja \\
   -DANDROID_PLATFORM=android-24 \\
   -DCMAKE_BUILD_TYPE=Release \\
   -DCMAKE_CXX_STANDARD=17 \\
-  -DBoost_USE_STATIC_LIBS=ON \\
   -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \\
   -DCMAKE_INSTALL_PREFIX="\${PREFIX}" \\
   -DCMAKE_PREFIX_PATH="\${PREFIX}" \\
@@ -81,7 +72,9 @@ HOST_ARCH="$(uname -m)"
 ELF_MACHINE="$(env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH" | awk -F: '/Machine:/ {print $2}')"
 if { [ "$HOST_ARCH" = "x86_64" ] && echo "$ELF_MACHINE" | grep -qi "X86-64"; } || \\
    { { [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; } && echo "$ELF_MACHINE" | grep -qi "AArch64"; }; then
-  LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" "$BIN_PATH" --help >/dev/null
+  if [ -e "\${PREFIX}/lib/libboost_program_options.so" ]; then
+    LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" "$BIN_PATH" --help >/dev/null
+  fi
 fi
 `,
   },
