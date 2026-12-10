@@ -55,6 +55,8 @@ cmake -B build -G Ninja \\
   -DCMAKE_PREFIX_PATH="\${PREFIX}" \\
   -DOPENGL_INCLUDE_DIR="\${PREFIX}/include" \\
   -DOPENGL_gl_LIBRARY="\${PREFIX}/lib/libGL.so" \\
+  -DCMAKE_C_FLAGS="-DSDL_MAIN_HANDLED" \\
+  -DCMAKE_CXX_FLAGS="-DSDL_MAIN_HANDLED" \\
   -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 `,
     make: `ninja -C build -j4
