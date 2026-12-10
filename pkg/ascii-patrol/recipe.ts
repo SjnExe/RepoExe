@@ -20,8 +20,8 @@ export default defineRecipe({
   build_system: 'custom',
   source: 'https://github.com/msokalski/ascii-patrol.git#{version}',
   formats: ['apt'],
-  build_deps: ['libx11', 'libxi', 'pulseaudio'],
-  deps: ['libx11', 'libxi', 'pulseaudio'],
+  build_deps: ['libx11', 'libxi', 'libxfixes', 'pulseaudio'],
+  deps: ['libx11', 'libxi', 'libxfixes', 'pulseaudio'],
   resources: {
     zram: 0,
     swap: 0,
