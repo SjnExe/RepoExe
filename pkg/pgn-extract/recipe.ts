@@ -39,7 +39,8 @@ make -j4 pgn-extract \\
   CFLAGS="\${CFLAGS} -c -O3 -std=c99 -D__linux__" \\
   LDFLAGS="\${LDFLAGS}"
 `,
-    install: `install -Dm755 pgn-extract "\${DESTDIR}\${PREFIX}/bin/pgn-extract"
+    install: `set -e
+install -Dm755 pgn-extract "\${DESTDIR}\${PREFIX}/bin/pgn-extract"
 if [ -f eco.pgn ]; then
   install -Dm644 eco.pgn "\${DESTDIR}\${PREFIX}/share/pgn-extract/eco.pgn"
 fi
