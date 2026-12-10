@@ -749,10 +749,32 @@ async function main(): Promise<void> {
     const isPullRequest = Boolean((process.env.GITHUB_BASE_REF || '').trim());
 
     if (changedPkgs.length > 0) {
-      const missingPkgs = isPullRequest
-        ? []
-        : await getMissingReleasePackages(dag, undefined, historicalDurations);
-      const candidatePkgs = new Set<string>([...changedPkgs, ...missingPkgs]);
+      const missingPkgs = await getMissingReleasePackages(dag, undefined, historicalDurations);
+      let selectedMissing = missingPkgs;
+      if (isPullRequest && missingPkgs.length > 0) {
+        const missingSet = new Set(missingPkgs);
+        const requiredPrereqs = new Set<string>();
+        const visited = new Set<string>(changedPkgs);
+        const queue = [...changedPkgs];
+        while (queue.length > 0) {
+          const pkgName = queue.shift()!;
+          const recipe = dag.recipes[pkgName];
+          if (!recipe) {
+            continue;
+          }
+          for (const dep of dag.getRecipeDepNames(recipe, undefined, true, true)) {
+            if (!visited.has(dep)) {
+              visited.add(dep);
+              queue.push(dep);
+              if (missingSet.has(dep)) {
+                requiredPrereqs.add(dep);
+              }
+            }
+          }
+        }
+        selectedMissing = Array.from(requiredPrereqs);
+      }
+      const candidatePkgs = new Set<string>([...changedPkgs, ...selectedMissing]);
       targetPkgs = parseTargetTokens(Array.from(candidatePkgs).join(' '), dag, pkgsDir);
     } else if (diffFiles.size > 0) {
       targetPkgs = [];
