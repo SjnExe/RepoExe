@@ -44,7 +44,8 @@ make -j4 fairymax shamax maxqi \\
   prefix="\${PREFIX}" \\
   fairydir="\${PREFIX}/share/games/fairymax"
 `,
-    install: `for bin in fairymax shamax maxqi; do
+    install: `set -e
+for bin in fairymax shamax maxqi; do
   install -Dm755 "$bin" "\${DESTDIR}\${PREFIX}/bin/$bin"
   if command -v termux-elf-cleaner >/dev/null 2>&1; then
     termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/$bin" 2>/dev/null || true
@@ -64,7 +65,7 @@ cp data/*.ini data/*.hash "\${DESTDIR}\${PREFIX}/share/games/fairymax/"
     echo "Error: $bin executable not found" >&2
     exit 1
   fi
-  env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH"
+  env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH" || exit 1
 done
 `,
   },
