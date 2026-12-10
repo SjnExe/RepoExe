@@ -43,7 +43,7 @@ CXX="\${NDK_BIN}/\${CLANG_PREFIX}-clang++"
 TARGET_ARCH="" make -j4 bastet \\
   CXX="\${CXX}" \\
   CXXFLAGS="\${CXXFLAGS} -std=c++11 -DNDEBUG -Wall -I\${PREFIX}/include -I\${PREFIX}/include/ncursesw" \\
-  LDFLAGS="\${LDFLAGS} -L\${PREFIX}/lib -lncursesw -lboost_program_options"
+  LDFLAGS="\${LDFLAGS} -L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib -lncursesw -lboost_program_options"
 `,
     install: `install -Dm755 bastet "\${DESTDIR}\${PREFIX}/bin/bastet"
 install -Dm644 bastet.6 "\${DESTDIR}\${PREFIX}/share/man/man6/bastet.6"
