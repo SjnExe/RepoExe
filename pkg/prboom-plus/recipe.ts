@@ -52,7 +52,11 @@ export default defineRecipe({
   phases: {
     configure: `export SCCACHE_DISABLE=1
 # Build host rdatawad tool for cross-compilation
-cmake -S prboom2 -B host-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+cmake -S prboom2 -B host-build -G Ninja \\
+  -DCMAKE_BUILD_TYPE=Release \\
+  -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \\
+  -DSDL2_INCLUDE_DIR="\${PREFIX}/include/SDL2" \\
+  -DSDL2_LIBRARY="\${PREFIX}/lib/libSDL2.so"
 ninja -C host-build rdatawad
 
 case "\${TARGET_ARCH:-aarch64}" in
@@ -70,6 +74,8 @@ cmake -S prboom2 -B build -G Ninja \\
   -DCMAKE_INSTALL_PREFIX="\${PREFIX}" \\
   -DCMAKE_FIND_ROOT_PATH="\${PREFIX}" \\
   -DCMAKE_PREFIX_PATH="\${PREFIX}" \\
+  -DSDL2_INCLUDE_DIR="\${PREFIX}/include/SDL2" \\
+  -DSDL2_LIBRARY="\${PREFIX}/lib/libSDL2.so" \\
   -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \\
   -DIMPORT_EXECUTABLES="\${PWD}/host-build/ImportExecutables.cmake"
 `,
