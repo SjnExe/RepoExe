@@ -43,7 +43,8 @@ export LIBS="-lncursesw"
 `,
     make: `make -j4
 `,
-    install: `make install DESTDIR="\${DESTDIR}"
+    install: `set -e
+make install DESTDIR="\${DESTDIR}"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/nettoe" 2>/dev/null || true
 fi
