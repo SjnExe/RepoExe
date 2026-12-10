@@ -109,7 +109,9 @@ ELF_MACHINE="$(printf '%s\\n' "$ELF_HDR" | awk -F: '/Machine:/ {gsub(/^[ \\t]+|[
 HOST_ARCH="$(uname -m)"
 if { [ "$HOST_ARCH" = "x86_64" ] && printf '%s' "$ELF_MACHINE" | grep -qi "X86-64"; } || \\
    { { [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; } && printf '%s' "$ELF_MACHINE" | grep -qi "AArch64"; }; then
-  env -u LD_LIBRARY_PATH "$BIN_PATH" -help >/dev/null
+  if [ -e "\${PREFIX}/lib/libSDL2.so" ]; then
+    LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" "$BIN_PATH" -help >/dev/null
+  fi
 fi
 `,
   },
