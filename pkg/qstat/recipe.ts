@@ -2,8 +2,8 @@ import { defineRecipe } from '@core/types.ts';
 
 export default defineRecipe({
   name: 'qstat',
-  version: '2.9',
-  revision: 1,
+  version: '2.18',
+  revision: 0,
   auto_update: true,
   update_strategy: 'git_tag',
   arch: ['aarch64', 'arm', 'x86_64', 'i686'],
