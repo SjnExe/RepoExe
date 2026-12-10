@@ -20,7 +20,15 @@ export default defineRecipe({
   build_system: 'cmake',
   source: 'https://github.com/gcp/leela-zero.git#v{version}',
   formats: ['apt'],
-  build_deps: ['boost', 'boost-headers', 'eigen', 'zlib', 'opencl-headers', 'ocl-icd'],
+  build_deps: [
+    'boost',
+    'boost-headers',
+    'boost-static',
+    'eigen',
+    'zlib',
+    'opencl-headers',
+    'ocl-icd',
+  ],
   deps: ['boost', 'zlib', 'ocl-icd'],
   heavy_build: true,
   resources: {
@@ -41,6 +49,8 @@ cmake -B build -G Ninja \\
   -DANDROID_ABI="\${ANDROID_ABI}" \\
   -DANDROID_PLATFORM=android-24 \\
   -DCMAKE_BUILD_TYPE=Release \\
+  -DCMAKE_CXX_STANDARD=17 \\
+  -DBoost_USE_STATIC_LIBS=ON \\
   -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \\
   -DCMAKE_INSTALL_PREFIX="\${PREFIX}" \\
   -DCMAKE_PREFIX_PATH="\${PREFIX}" \\
