@@ -41,7 +41,8 @@ make -j4 jester \\
   LIBDIR="\${LDFLAGS} -L\${PREFIX}/lib" \\
   LIBS="-lX11"
 `,
-    install: `install -Dm755 jester "\${DESTDIR}\${PREFIX}/bin/jester"
+    install: `set -e
+install -Dm755 jester "\${DESTDIR}\${PREFIX}/bin/jester"
 install -Dm644 jester.6 "\${DESTDIR}\${PREFIX}/share/man/man6/jester.6"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/jester" 2>/dev/null || true
