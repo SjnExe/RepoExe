@@ -20,7 +20,16 @@ export default defineRecipe({
   build_system: 'custom',
   source: 'https://github.com/dreamchess/dreamchess.git#{version}',
   formats: ['apt'],
-  build_deps: ['sdl2', 'sdl2-image', 'sdl2-mixer', 'mesa', 'libglvnd', 'libglvnd-dev', 'glew', 'libexpat'],
+  build_deps: [
+    'sdl2',
+    'sdl2-image',
+    'sdl2-mixer',
+    'mesa',
+    'libglvnd',
+    'libglvnd-dev',
+    'glew',
+    'libexpat',
+  ],
   deps: ['sdl2', 'sdl2-image', 'sdl2-mixer', 'mesa', 'libglvnd', 'glew', 'libexpat'],
   resources: {
     zram: 0,
