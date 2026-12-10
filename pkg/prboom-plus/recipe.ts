@@ -31,6 +31,7 @@ export default defineRecipe({
     'libvorbis',
     'portmidi',
     'mesa',
+    'libglvnd-dev',
   ],
   deps: [
     'sdl2',
@@ -76,6 +77,8 @@ cmake -S prboom2 -B build -G Ninja \\
   -DCMAKE_PREFIX_PATH="\${PREFIX}" \\
   -DSDL2_INCLUDE_DIR="\${PREFIX}/include/SDL2" \\
   -DSDL2_LIBRARY="\${PREFIX}/lib/libSDL2.so" \\
+  -DSDL2_NET_INCLUDE_DIR="\${PREFIX}/include/SDL2" \\
+  -DSDL2_NET_LIBRARY="\${PREFIX}/lib/libSDL2_net.so" \\
   -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \\
   -DIMPORT_EXECUTABLES="\${PWD}/host-build/ImportExecutables.cmake"
 `,
