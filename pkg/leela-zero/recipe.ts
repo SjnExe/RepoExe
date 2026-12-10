@@ -46,7 +46,7 @@ cmake -B build -G Ninja \\
   -DCMAKE_INSTALL_PREFIX="\${PREFIX}" \\
   -DCMAKE_PREFIX_PATH="\${PREFIX}" \\
   -DCMAKE_FIND_ROOT_PATH="\${PREFIX}" \\
-  -DCMAKE_CXX_FLAGS="\${CXXFLAGS} -std=c++17 -I\${PREFIX}/include/eigen3" \\
+  -DCMAKE_CXX_FLAGS="\${CXXFLAGS} -std=c++17 -D_LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION -I\${PREFIX}/include/eigen3" \\
   -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath=\${PREFIX}/lib" \\
   -DUSE_CPU_ONLY=1
 `,
