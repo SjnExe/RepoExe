@@ -27,6 +27,10 @@ export default defineRecipe({
     tmpfs: 1,
   },
   phases: {
+    prepare: `set -e
+sed -i "s|/var/games/bombardier/bdscore|\${PREFIX}/var/games/bombardier/bdscore|g" hof.c
+grep -q "\${PREFIX}/var/games/bombardier/bdscore" hof.c
+`,
     make: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 ARCH_SEL="\${TARGET_ARCH:-aarch64}"
@@ -44,7 +48,8 @@ make -j4 bombardier \\
   LDFLAGS="\${LDFLAGS} -L\${PREFIX}/lib" \\
   LIBS="-lncursesw"
 `,
-    install: `install -Dm755 bombardier "\${DESTDIR}\${PREFIX}/bin/bombardier"
+    install: `set -e
+install -Dm755 bombardier "\${DESTDIR}\${PREFIX}/bin/bombardier"
 install -Dm644 bombardier.6 "\${DESTDIR}\${PREFIX}/share/man/man6/bombardier.6"
 install -Dm644 bdscore "\${DESTDIR}\${PREFIX}/var/games/bombardier/bdscore"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
