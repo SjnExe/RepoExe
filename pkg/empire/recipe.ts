@@ -44,7 +44,8 @@ make -j4 vms-empire \\
   CFLAGS="\${CFLAGS} -O2 -Wall -Wno-format-security -Wno-unused-parameter -I\${PREFIX}/include -I\${PREFIX}/include/ncursesw" \\
   LIBS="\${LDFLAGS} -L\${PREFIX}/lib -lncursesw"
 `,
-    install: `install -Dm755 vms-empire "\${DESTDIR}\${PREFIX}/bin/vms-empire"
+    install: `set -e
+install -Dm755 vms-empire "\${DESTDIR}\${PREFIX}/bin/vms-empire"
 ln -sf vms-empire "\${DESTDIR}\${PREFIX}/bin/empire"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/vms-empire" 2>/dev/null || true
