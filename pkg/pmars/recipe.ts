@@ -43,7 +43,8 @@ make -C src -j4 pmars \\
   LDFLAGS="\${LDFLAGS}" \\
   LIB="-L\${PREFIX}/lib -lX11"
 `,
-    install: `install -Dm755 src/pmars "\${DESTDIR}\${PREFIX}/bin/pmars"
+    install: `set -e
+install -Dm755 src/pmars "\${DESTDIR}\${PREFIX}/bin/pmars"
 if [ -f doc/pmars.6 ]; then
   install -Dm644 doc/pmars.6 "\${DESTDIR}\${PREFIX}/share/man/man6/pmars.6"
 fi
