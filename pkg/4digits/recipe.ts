@@ -37,7 +37,8 @@ esac
 CC="\${NDK_BIN}/\${CLANG_PREFIX}-clang"
 "\${CC}" \${CFLAGS} -Wall -std=c99 -D_GNU_SOURCE 4digits-text.c -o 4digits \${LDFLAGS}
 `,
-    install: `install -Dm755 4digits "\${DESTDIR}\${PREFIX}/bin/4digits"
+    install: `set -e
+install -Dm755 4digits "\${DESTDIR}\${PREFIX}/bin/4digits"
 install -Dm644 4digits.6 "\${DESTDIR}\${PREFIX}/share/man/man6/4digits.6"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/4digits" 2>/dev/null || true
