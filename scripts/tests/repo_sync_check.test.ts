@@ -5,6 +5,7 @@ import {
   formatDriftMarkdown,
   getExpectedArchitectures,
   parsePackagesIndex,
+  parseReleaseComponents,
   resolveAptBaseUrl,
 } from '../cli/repo_sync_check.ts';
 
@@ -76,7 +77,27 @@ describe('repo_sync_check', () => {
     expect(md).toContain('aarch64: `2.9-1`');
   });
 
+  test('parseReleaseComponents extracts published components from Release', () => {
+    const release = `Origin: RepoExe
+Suite: stable
+Architectures: aarch64 arm i686 x86_64
+Components: gui main
+`;
+    expect(parseReleaseComponents(release)).toEqual(['gui', 'main']);
+    expect(parseReleaseComponents('Origin: RepoExe\n')).toEqual([]);
+  });
+
   test('resolveAptBaseUrl derives Pages URL from owner/repo', () => {
-    expect(resolveAptBaseUrl('SjnExe/RepoExe')).toBe('https://sjnexe.github.io/RepoExe/apt');
+    const prev = process.env.REPOEXE_APT_URL;
+    delete process.env.REPOEXE_APT_URL;
+    try {
+      expect(resolveAptBaseUrl('SjnExe/RepoExe')).toBe('https://sjnexe.github.io/RepoExe/apt');
+    } finally {
+      if (prev !== undefined) {
+        process.env.REPOEXE_APT_URL = prev;
+      } else {
+        delete process.env.REPOEXE_APT_URL;
+      }
+    }
   });
 });
