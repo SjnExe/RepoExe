@@ -28,6 +28,10 @@ export default defineRecipe({
     tmpfs: 1,
   },
   phases: {
+    prepare: `set -e
+sed -i "s|\\"words721.txt\\"|\\"\${PREFIX}/share/wordplay/words721.txt\\"|g" wordplay.c
+grep -q "\${PREFIX}/share/wordplay/words721.txt" wordplay.c
+`,
     make: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 case "\${TARGET_ARCH:-aarch64}" in
@@ -42,7 +46,8 @@ make -f makefile -j4 wordplay \\
   CFLAGS="\${CFLAGS} -I\${PREFIX}/include" \\
   LDFLAGS="\${LDFLAGS} -L\${PREFIX}/lib"
 `,
-    install: `install -Dm755 wordplay "\${DESTDIR}\${PREFIX}/bin/wordplay"
+    install: `set -e
+install -Dm755 wordplay "\${DESTDIR}\${PREFIX}/bin/wordplay"
 if [ -f words721.txt ]; then
   install -Dm644 words721.txt "\${DESTDIR}\${PREFIX}/share/wordplay/words721.txt"
 fi
