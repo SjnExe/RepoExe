@@ -44,9 +44,10 @@ make -j4 \\
   CXX="\${CXX}" \\
   PREFIX="\${PREFIX}" \\
   CFLAGS="\${CXXFLAGS} -std=c++11 -I\${PREFIX}/include -I\${PREFIX}/include/ncursesw -DMAPS_LOCATION='\\"\${PREFIX}/share/pacvim-maps\\"'" \\
-  LFLAGS="\${LDFLAGS} -L\${PREFIX}/lib -lncursesw"
+  LFLAGS="\${LDFLAGS} -L\${PREFIX}/lib -lncursesw -static-libstdc++"
 `,
-    install: `install -Dm755 pacvim "\${DESTDIR}\${PREFIX}/bin/pacvim"
+    install: `set -e
+install -Dm755 pacvim "\${DESTDIR}\${PREFIX}/bin/pacvim"
 mkdir -p "\${DESTDIR}\${PREFIX}/share/pacvim-maps"
 cp -r maps/. "\${DESTDIR}\${PREFIX}/share/pacvim-maps/"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
