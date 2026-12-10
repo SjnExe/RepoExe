@@ -42,9 +42,10 @@ TARGET_ARCH="" make -C src -j4 build \\
   COMP=gcc \\
   CXX="\${CXX}" \\
   EXTRACXXFLAGS="\${CXXFLAGS}" \\
-  EXTRALDFLAGS="\${LDFLAGS} -L\${PREFIX}/lib"
+  EXTRALDFLAGS="\${LDFLAGS} -L\${PREFIX}/lib -static-libstdc++"
 `,
-    install: `install -Dm755 src/stockfish "\${DESTDIR}\${PREFIX}/bin/fairy-stockfish"
+    install: `set -e
+install -Dm755 src/stockfish "\${DESTDIR}\${PREFIX}/bin/fairy-stockfish"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/fairy-stockfish" 2>/dev/null || true
 fi
