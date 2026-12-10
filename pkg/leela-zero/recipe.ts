@@ -29,7 +29,7 @@ export default defineRecipe({
     tmpfs: 2,
   },
   phases: {
-    configure: `sed -i 's/-march=native//g; /add_subdirectory.*gtest/d' CMakeLists.txt
+    configure: `sed -i 's/-march=native//g; /add_subdirectory.*gtest/d; s/CMAKE_CXX_STANDARD 14/CMAKE_CXX_STANDARD 17/g; s/-std=c++14/-std=c++17/g' CMakeLists.txt
 case "\${TARGET_ARCH:-aarch64}" in
   aarch64|arm64) ANDROID_ABI="arm64-v8a" ;;
   arm) ANDROID_ABI="armeabi-v7a" ;;
@@ -46,7 +46,7 @@ cmake -B build -G Ninja \\
   -DCMAKE_INSTALL_PREFIX="\${PREFIX}" \\
   -DCMAKE_PREFIX_PATH="\${PREFIX}" \\
   -DCMAKE_FIND_ROOT_PATH="\${PREFIX}" \\
-  -DCMAKE_CXX_FLAGS="\${CXXFLAGS} -I\${PREFIX}/include/eigen3" \\
+  -DCMAKE_CXX_FLAGS="\${CXXFLAGS} -std=c++17 -I\${PREFIX}/include/eigen3" \\
   -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath=\${PREFIX}/lib" \\
   -DUSE_CPU_ONLY=1
 `,
