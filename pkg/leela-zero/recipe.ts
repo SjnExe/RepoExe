@@ -20,7 +20,7 @@ export default defineRecipe({
   build_system: 'cmake',
   source: 'https://github.com/gcp/leela-zero.git#v{version}',
   formats: ['apt'],
-  build_deps: ['boost', 'boost-headers', 'zlib', 'opencl-headers', 'ocl-icd'],
+  build_deps: ['boost', 'boost-headers', 'eigen', 'zlib', 'opencl-headers', 'ocl-icd'],
   deps: ['boost', 'zlib', 'ocl-icd'],
   heavy_build: true,
   resources: {
@@ -45,6 +45,7 @@ cmake -B build -G Ninja \\
   -DCMAKE_INSTALL_PREFIX="\${PREFIX}" \\
   -DCMAKE_PREFIX_PATH="\${PREFIX}" \\
   -DCMAKE_FIND_ROOT_PATH="\${PREFIX}" \\
+  -DCMAKE_CXX_FLAGS="\${CXXFLAGS} -I\${PREFIX}/include/eigen3" \\
   -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath=\${PREFIX}/lib" \\
   -DUSE_CPU_ONLY=1
 `,
@@ -70,7 +71,7 @@ HOST_ARCH="$(uname -m)"
 ELF_MACHINE="$(env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH" | awk -F: '/Machine:/ {print $2}')"
 if { [ "$HOST_ARCH" = "x86_64" ] && echo "$ELF_MACHINE" | grep -qi "X86-64"; } || \\
    { { [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; } && echo "$ELF_MACHINE" | grep -qi "AArch64"; }; then
-  env -u LD_LIBRARY_PATH "$BIN_PATH" --help >/dev/null
+  LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" "$BIN_PATH" --help >/dev/null
 fi
 `,
   },
