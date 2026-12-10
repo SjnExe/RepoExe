@@ -48,7 +48,8 @@ make \\
   CFLAGS="\${CFLAGS} -O2 -Wno-error=implicit-int -Wno-error=implicit-function-declaration" \\
   LDFLAGS="\${LDFLAGS} -L$(pwd)"
 `,
-    install: `BUILD_BINS="jethro kraut cockney jive nyc ken ky00te newspeak nethackify scramble"
+    install: `set -e
+BUILD_BINS="jethro kraut cockney jive nyc ken ky00te newspeak nethackify scramble"
 SCRIPT_BINS="eleet b1ff chef jibberish upside-down rasterman studly fudd censor spammer uniencode pirate kenny scottish fanboy LOLCAT"
 for bin in $BUILD_BINS; do
   install -Dm755 "$bin" "\${DESTDIR}\${PREFIX}/bin/$bin"
