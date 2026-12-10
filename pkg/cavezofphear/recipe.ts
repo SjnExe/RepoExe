@@ -51,7 +51,8 @@ cmake -B build -G Ninja \\
 `,
     make: `ninja -C build -j4
 `,
-    install: `DESTDIR="\${DESTDIR}" ninja -C build install
+    install: `set -e
+DESTDIR="\${DESTDIR}" ninja -C build install
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/phear" 2>/dev/null || true
 fi
@@ -66,9 +67,9 @@ if [ -z "$BIN_PATH" ]; then
   echo "Error: phear executable not found" >&2
   exit 1
 fi
-env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH"
+env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH" || exit 1
 HOST_ARCH="$(uname -m)"
-ELF_MACHINE="$(env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH" | awk -F: '/Machine:/ {print $2}')"
+ELF_MACHINE="$(env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH" | awk -F: '/Machine:/ {print $2}')" || exit 1
 if { [ "$HOST_ARCH" = "x86_64" ] && echo "$ELF_MACHINE" | grep -qi "X86-64"; } || \
    { { [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; } && echo "$ELF_MACHINE" | grep -qi "AArch64"; }; then
   env -u LD_LIBRARY_PATH "$BIN_PATH" --version >/dev/null
