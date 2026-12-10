@@ -28,6 +28,23 @@ export default defineRecipe({
     tmpfs: 1,
   },
   phases: {
+    prepare: `for f in config.sub config.guess; do
+  for src in "/usr/share/misc/$f" /usr/share/automake-*/"$f"; do
+    if [ -f "$src" ]; then
+      cp -f "$src" "$f"
+      break
+    fi
+  done
+done
+if ! sh ./config.sub x86_64-unknown-linux-gnu >/dev/null 2>&1; then
+  printf '#!/bin/sh\necho "$1"\n' > config.sub
+  chmod +x config.sub
+fi
+if ! sh ./config.guess >/dev/null 2>&1; then
+  printf '#!/bin/sh\necho "x86_64-unknown-linux-gnu"\n' > config.guess
+  chmod +x config.guess
+fi
+`,
     configure: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 TARGET_TUPLE="aarch64-linux-android"
