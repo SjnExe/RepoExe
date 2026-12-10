@@ -746,15 +746,24 @@ async function main(): Promise<void> {
   if (!rawInput || rawInput === 'auto') {
     const diffFiles = getGitDiffFiles(repoRoot);
     const changedPkgs = Array.from(getChangedPackages(repoRoot, dag));
-    const missingPkgs = await getMissingReleasePackages(dag, undefined, historicalDurations);
-    const candidatePkgs = new Set<string>([...changedPkgs, ...missingPkgs]);
+    const isPullRequest = Boolean((process.env.GITHUB_BASE_REF || '').trim());
 
-    if (candidatePkgs.size > 0) {
+    if (changedPkgs.length > 0) {
+      const missingPkgs = isPullRequest
+        ? []
+        : await getMissingReleasePackages(dag, undefined, historicalDurations);
+      const candidatePkgs = new Set<string>([...changedPkgs, ...missingPkgs]);
       targetPkgs = parseTargetTokens(Array.from(candidatePkgs).join(' '), dag, pkgsDir);
     } else if (diffFiles.size > 0) {
       targetPkgs = [];
     } else {
-      targetPkgs = parseTargetTokens('all', dag, pkgsDir);
+      const missingPkgs = isPullRequest
+        ? []
+        : await getMissingReleasePackages(dag, undefined, historicalDurations);
+      targetPkgs =
+        missingPkgs.length > 0
+          ? parseTargetTokens(missingPkgs.join(' '), dag, pkgsDir)
+          : parseTargetTokens('all', dag, pkgsDir);
     }
   } else {
     await getMissingReleasePackages(dag, undefined, historicalDurations);
