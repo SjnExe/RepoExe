@@ -232,8 +232,7 @@ jobs:
               continue
             fi
 
-            PATTERN="^${PKG}_${DEB_VER}_"
-            if echo "$ASSETS" | grep -qF "${PKG}_${DEB_VER}_" || echo "$ASSETS" | grep -qE "$PATTERN"; then
+            if echo "$ASSETS" | awk -v pfx="${PKG}_${DEB_VER}_" 'index($0, pfx) == 1 { found=1; exit } END { exit !found }'; then
               echo "::error::Package '$PKG' version '$DEB_VER' (version $VER, revision $REV) already exists in release '$PKG'. Bump version or revision, or add [skip upload-test]."
               FAILED=1
             else
