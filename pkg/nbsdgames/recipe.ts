@@ -52,7 +52,8 @@ make -C src -j4 \\
   MAN_DIR="\${PREFIX}/share/man/man6" \\
   nb
 `,
-    install: `make -C src \\
+    install: `set -e
+make -C src \\
   DESTDIR="\${DESTDIR}" \\
   GAMES_DIR="\${PREFIX}/bin" \\
   SCORES_DIR="\${PREFIX}/var/games" \\
