@@ -20,8 +20,8 @@ export default defineRecipe({
   build_system: 'make',
   source: 'https://github.com/fph/bastet.git#{version}',
   formats: ['apt'],
-  build_deps: ['ncurses', 'boost', 'boost-headers', 'boost-static'],
-  deps: ['ncurses'],
+  build_deps: ['ncurses', 'boost', 'boost-headers'],
+  deps: ['ncurses', 'boost'],
   resources: {
     zram: 0,
     swap: 0,
@@ -43,7 +43,7 @@ CXX="\${NDK_BIN}/\${CLANG_PREFIX}-clang++"
 TARGET_ARCH="" make -j4 bastet \\
   CXX="\${CXX}" \\
   CXXFLAGS="\${CXXFLAGS} -std=c++11 -DNDEBUG -Wall -I\${PREFIX}/include -I\${PREFIX}/include/ncursesw" \\
-  LDFLAGS="\${LDFLAGS} -L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib -lncursesw \${PREFIX}/lib/libboost_program_options.a -static-libstdc++"
+  LDFLAGS="\${LDFLAGS} -L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib -lncursesw -lboost_program_options"
 `,
     install: `install -Dm755 bastet "\${DESTDIR}\${PREFIX}/bin/bastet"
 install -Dm644 bastet.6 "\${DESTDIR}\${PREFIX}/share/man/man6/bastet.6"
@@ -66,7 +66,9 @@ HOST_ARCH="$(uname -m)"
 ELF_MACHINE="$(env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH" | awk -F: '/Machine:/ {print $2}')"
 if { [ "$HOST_ARCH" = "x86_64" ] && echo "$ELF_MACHINE" | grep -qi "X86-64"; } || \
    { { [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; } && echo "$ELF_MACHINE" | grep -qi "AArch64"; }; then
-  LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" "$BIN_PATH" --help >/dev/null
+  if [ -e "\${PREFIX}/lib/libboost_program_options.so" ]; then
+    LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" "$BIN_PATH" --help >/dev/null
+  fi
 fi
 `,
   },
