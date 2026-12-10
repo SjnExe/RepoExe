@@ -79,6 +79,8 @@ cmake -S prboom2 -B build -G Ninja \\
   -DSDL2_LIBRARY="\${PREFIX}/lib/libSDL2.so" \\
   -DSDL2_NET_INCLUDE_DIR="\${PREFIX}/include/SDL2" \\
   -DSDL2_NET_LIBRARY="\${PREFIX}/lib/libSDL2_net.so" \\
+  -DCMAKE_C_FLAGS="-DSDL_MAIN_HANDLED" \\
+  -DCMAKE_CXX_FLAGS="-DSDL_MAIN_HANDLED" \\
   -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \\
   -DIMPORT_EXECUTABLES="\${PWD}/host-build/ImportExecutables.cmake"
 `,
