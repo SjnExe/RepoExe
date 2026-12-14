@@ -5,7 +5,7 @@ export const REPOEXE_VERSION = '1.0.0';
 export default defineRecipe({
   name: 'repoexe',
   version: REPOEXE_VERSION,
-  revision: 3,
+  revision: 4,
   arch: 'all',
   component: 'main',
   section: 'utils',
@@ -20,7 +20,7 @@ export default defineRecipe({
   description:
     'Central RepoExe package repository management CLI\n Manages Deb822 APT sources, GPG verification, and CLI/GUI component selection.',
   license: 'MIT',
-  homepage: 'https://github.com/SjnExe/RepoExe',
+  homepage: 'https://github.com/OrgExe/RepoExe',
   maintainer: '@SjnExe',
   build_system: 'custom',
   formats: ['apt'],
@@ -53,7 +53,7 @@ fi
 
 cat << 'EOF' > "\${DESTDIR}\${PREFIX}/etc/apt/sources.list.d/repoexe.sources"
 Types: deb
-URIs: https://sjnexe.github.io/RepoExe/apt
+URIs: https://orgexe.github.io/RepoExe/apt
 Suites: stable
 Components: main gui
 Signed-By:

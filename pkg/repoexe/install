@@ -2,7 +2,7 @@
 set -e
 
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
-REPO_URL="https://sjnexe.github.io/RepoExe"
+REPO_URL="https://orgexe.github.io/RepoExe"
 SOURCES_DIR="$PREFIX/etc/apt/sources.list.d"
 SOURCES_FILE="$SOURCES_DIR/repoexe.sources"
 REPOEXE_VERSION="$(dpkg-query -W -f='${Version}' repoexe 2>/dev/null || echo "1.0.0")"
@@ -28,7 +28,7 @@ write_sources_file() {
   local comps="${1:-${REPOEXE_COMPONENTS:-main gui}}"
   cat << EOF > "$SOURCES_FILE"
 Types: deb
-URIs: https://sjnexe.github.io/RepoExe/apt
+URIs: https://orgexe.github.io/RepoExe/apt
 Suites: stable
 Components: $comps
 Signed-By:
