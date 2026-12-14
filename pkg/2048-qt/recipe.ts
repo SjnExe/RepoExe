@@ -36,14 +36,8 @@ case "\${TARGET_ARCH:-aarch64}" in
 esac
 QMAKE_BIN="$PWD/.qmake-bin"
 mkdir -p "$QMAKE_BIN"
-cat > "$QMAKE_BIN/\${BARE_TRIPLE}-clang" <<EOF
-#!/bin/sh
-exec "\${NDK_BIN}/\${TRIPLE}-clang" "\$@"
-EOF
-cat > "$QMAKE_BIN/\${BARE_TRIPLE}-clang++" <<EOF
-#!/bin/sh
-exec "\${NDK_BIN}/\${TRIPLE}-clang++" "\$@"
-EOF
+printf '#!/bin/sh\\nexec "%s" "$@"\\n' "\${NDK_BIN}/\${TRIPLE}-clang" > "$QMAKE_BIN/\${BARE_TRIPLE}-clang"
+printf '#!/bin/sh\\nexec "%s" "$@"\\n' "\${NDK_BIN}/\${TRIPLE}-clang++" > "$QMAKE_BIN/\${BARE_TRIPLE}-clang++"
 chmod +x "$QMAKE_BIN/\${BARE_TRIPLE}-clang" "$QMAKE_BIN/\${BARE_TRIPLE}-clang++"
 if [ "$BARE_TRIPLE" = "armv7a-linux-androideabi" ]; then
   cp "$QMAKE_BIN/\${BARE_TRIPLE}-clang" "$QMAKE_BIN/arm-linux-androideabi-clang"
