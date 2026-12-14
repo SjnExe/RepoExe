@@ -17,7 +17,7 @@ export default defineRecipe({
   build_system: 'make',
   source: 'https://github.com/jdart1/Fathom.git#v{version}',
   phases: {
-    prepare: `sed -i '/#include <x86intrin.h>/d' src/tbprobe.c
+    prepare: `sed -i '/#include <x86intrin.h>/d; s/__asm__("bsfq .*/idx = (size_t)__builtin_ctzll(b);/' src/tbprobe.c
 `,
     make: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"

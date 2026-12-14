@@ -39,7 +39,7 @@ case "\${ARCH_SEL}" in
   i686) CLANG_PREFIX="i686-linux-android24"; HOST_TRIPLE="i686-linux-android" ;;
 esac
 export CC="\${NDK_BIN}/\${CLANG_PREFIX}-clang"
-export CFLAGS="\${CFLAGS} -I\${PREFIX}/include -I\${PREFIX}/include/ncursesw"
+export CFLAGS="\${CFLAGS} -fcommon -I\${PREFIX}/include -I\${PREFIX}/include/ncursesw"
 export LDFLAGS="\${LDFLAGS} -L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib"
 export LIBS="-lncursesw"
 ./configure --host="\${HOST_TRIPLE}" --prefix="\${PREFIX}" --disable-nls \\
