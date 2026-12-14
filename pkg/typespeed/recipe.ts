@@ -28,6 +28,14 @@ export default defineRecipe({
     tmpfs: 1,
   },
   phases: {
+    prepare: `for f in config.sub config.guess; do
+  if [ -f "/usr/share/misc/$f" ]; then
+    cp -f "/usr/share/misc/$f" "$f"
+  else
+    cp -f /usr/share/automake-*/"$f" "$f" 2>/dev/null || true
+  fi
+done
+`,
     configure: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 ARCH_SEL="\${TARGET_ARCH:-aarch64}"
@@ -42,7 +50,6 @@ export CC="\${NDK_BIN}/\${CLANG_PREFIX}-clang"
 export CFLAGS="\${CFLAGS} -I\${PREFIX}/include -I\${PREFIX}/include/ncursesw"
 export LDFLAGS="\${LDFLAGS} -L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib"
 export LIBS="-lncursesw"
-autoreconf -fi || true
 ./configure --host="\${HOST_TRIPLE}" --prefix="\${PREFIX}" --disable-nls
 `,
     make: `make -j4
