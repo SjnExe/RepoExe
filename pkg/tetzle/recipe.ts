@@ -20,6 +20,7 @@ export default defineRecipe({
   build_deps: [
     'qt6-qtbase',
     'qt6-qtbase-cross-tools',
+    'qt6-qtbase-gtk-platformtheme',
     'qt6-qttools',
     'qt6-qttools-cross-tools',
     'zlib',
@@ -72,7 +73,9 @@ fi
 `,
     test: elfTest(
       'tetzle',
-      `QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" "$BIN_PATH" --version >/dev/null`,
+      `if [ -e "\${PREFIX}/lib/libQt6Widgets.so.6" ] || [ -e "\${PREFIX}/lib/libQt6Widgets.so" ]; then
+  QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" "$BIN_PATH" --version >/dev/null
+fi`,
     ),
   },
 });

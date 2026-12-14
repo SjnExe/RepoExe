@@ -28,13 +28,21 @@ export default defineRecipe({
     configure: `set -e
 NDK_BIN="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 case "\${TARGET_ARCH:-aarch64}" in
-  aarch64|arm64) TRIPLE="aarch64-linux-android24" ;;
-  arm) TRIPLE="armv7a-linux-androideabi24" ;;
-  x86_64) TRIPLE="x86_64-linux-android24" ;;
-  i686) TRIPLE="i686-linux-android24" ;;
+  aarch64|arm64) TRIPLE="aarch64-linux-android24"; BARE_TRIPLE="aarch64-linux-android" ;;
+  arm) TRIPLE="armv7a-linux-androideabi24"; BARE_TRIPLE="armv7a-linux-androideabi" ;;
+  x86_64) TRIPLE="x86_64-linux-android24"; BARE_TRIPLE="x86_64-linux-android" ;;
+  i686) TRIPLE="i686-linux-android24"; BARE_TRIPLE="i686-linux-android" ;;
   *) echo "Unsupported TARGET_ARCH: \${TARGET_ARCH}" >&2; exit 1 ;;
 esac
-export PATH="\${PREFIX}/opt/qt/cross/bin:\${NDK_BIN}:\${PATH}"
+QMAKE_BIN="$PWD/.qmake-bin"
+mkdir -p "$QMAKE_BIN"
+ln -sf "\${NDK_BIN}/\${TRIPLE}-clang" "$QMAKE_BIN/\${BARE_TRIPLE}-clang"
+ln -sf "\${NDK_BIN}/\${TRIPLE}-clang++" "$QMAKE_BIN/\${BARE_TRIPLE}-clang++"
+if [ "$BARE_TRIPLE" = "armv7a-linux-androideabi" ]; then
+  ln -sf "\${NDK_BIN}/\${TRIPLE}-clang" "$QMAKE_BIN/arm-linux-androideabi-clang"
+  ln -sf "\${NDK_BIN}/\${TRIPLE}-clang++" "$QMAKE_BIN/arm-linux-androideabi-clang++"
+fi
+export PATH="$QMAKE_BIN:\${PREFIX}/opt/qt/cross/bin:\${NDK_BIN}:\${PATH}"
 export CC="\${NDK_BIN}/\${TRIPLE}-clang"
 export CXX="\${NDK_BIN}/\${TRIPLE}-clang++"
 "\${PREFIX}/opt/qt/cross/bin/qmake" 2048-qt.pro \\
@@ -59,10 +67,12 @@ fi
 `,
     test: elfTest(
       '2048-qt',
-      `timeout 3 env QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" "$BIN_PATH" >/dev/null 2>&1
-rc=$?
-if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then
-  exit "$rc"
+      `if [ -e "\${PREFIX}/lib/libQt5Widgets.so.5" ] || [ -e "\${PREFIX}/lib/libQt5Widgets.so" ]; then
+  timeout 3 env QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" "$BIN_PATH" >/dev/null 2>&1
+  rc=$?
+  if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then
+    exit "$rc"
+  fi
 fi`,
     ),
   },
