@@ -1,4 +1,4 @@
-import { defineRecipe } from '@core/types.ts';
+import { defineRecipe, elfTest } from '@core/types.ts';
 
 export default defineRecipe({
   name: 'connectagram',
@@ -6,10 +6,8 @@ export default defineRecipe({
   revision: 1,
   auto_update: true,
   update_strategy: 'git_tag',
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
   component: 'gui',
   section: 'games',
-  priority: 'optional',
   interface: 'gui',
   tags: ['game::puzzle', 'game::word', 'uitoolkit::qt', 'interface::x11', 'role::program'],
   description:
@@ -19,8 +17,7 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'custom',
   source: 'https://github.com/gottcode/connectagram.git#v{version}',
-  formats: ['apt'],
-  build_deps: ['qt6-qtbase', 'qt6-qttools'],
+  build_deps: ['qt6-qtbase', 'qt6-qtbase-cross-tools', 'qt6-qttools', 'qt6-qttools-cross-tools'],
   deps: ['qt6-qtbase'],
   resources: {
     zram: 0,
@@ -28,48 +25,48 @@ export default defineRecipe({
     tmpfs: 2,
   },
   phases: {
-    configure: `export SCCACHE_DISABLE=1
+    configure: `set -e
+export SCCACHE_DISABLE=1
+NDK_BIN="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 case "\${TARGET_ARCH:-aarch64}" in
-  aarch64|arm64) ANDROID_ABI="arm64-v8a" ;;
-  arm) ANDROID_ABI="armeabi-v7a" ;;
-  x86_64) ANDROID_ABI="x86_64" ;;
-  i686) ANDROID_ABI="x86" ;;
+  aarch64|arm64) TRIPLE="aarch64-linux-android24"; CMAKE_PROC="aarch64" ;;
+  arm) TRIPLE="armv7a-linux-androideabi24"; CMAKE_PROC="armv7-a" ;;
+  x86_64) TRIPLE="x86_64-linux-android24"; CMAKE_PROC="x86_64" ;;
+  i686) TRIPLE="i686-linux-android24"; CMAKE_PROC="i686" ;;
   *) echo "Unsupported TARGET_ARCH: \${TARGET_ARCH}" >&2; exit 1 ;;
 esac
 cmake -B build -G Ninja \\
-  -DCMAKE_TOOLCHAIN_FILE="\${NDK:-/opt/android-ndk}/build/cmake/android.toolchain.cmake" \\
-  -DANDROID_ABI="\${ANDROID_ABI}" \\
-  -DANDROID_PLATFORM=android-24 \\
+  -DCMAKE_SYSTEM_NAME=Linux \\
+  -DCMAKE_SYSTEM_PROCESSOR="\${CMAKE_PROC}" \\
+  -DCMAKE_C_COMPILER="\${NDK_BIN}/\${TRIPLE}-clang" \\
+  -DCMAKE_CXX_COMPILER="\${NDK_BIN}/\${TRIPLE}-clang++" \\
+  -DCMAKE_AR="\${NDK_BIN}/llvm-ar" \\
+  -DCMAKE_RANLIB="\${NDK_BIN}/llvm-ranlib" \\
+  -DCMAKE_STRIP="\${NDK_BIN}/llvm-strip" \\
   -DCMAKE_BUILD_TYPE=Release \\
   -DCMAKE_INSTALL_PREFIX="\${PREFIX}" \\
   -DCMAKE_FIND_ROOT_PATH="\${PREFIX}" \\
-  -DCMAKE_PREFIX_PATH="\${PREFIX}"
+  -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \\
+  -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \\
+  -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \\
+  -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY \\
+  -DCMAKE_PREFIX_PATH="\${PREFIX}" \\
+  -DQT_HOST_PATH="\${PREFIX}/opt/qt6/cross" \\
+  -DCMAKE_C_FLAGS="\${CFLAGS:-} -I\${PREFIX}/include" \\
+  -DCMAKE_CXX_FLAGS="\${CXXFLAGS:-} -I\${PREFIX}/include" \\
+  -DCMAKE_EXE_LINKER_FLAGS="-L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib"
 `,
     make: `ninja -C build -j4
 `,
-    install: `DESTDIR="\${DESTDIR}" ninja -C build install
+    install: `set -e
+DESTDIR="\${DESTDIR}" ninja -C build install
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/connectagram" 2>/dev/null || true
 fi
 `,
-    test: `BIN_PATH=""
-if [ -n "\${DESTDIR}" ] && [ -x "\${DESTDIR}\${PREFIX}/bin/connectagram" ]; then
-  BIN_PATH="\${DESTDIR}\${PREFIX}/bin/connectagram"
-elif [ -x "\${PREFIX}/bin/connectagram" ]; then
-  BIN_PATH="\${PREFIX}/bin/connectagram"
-fi
-if [ -z "$BIN_PATH" ]; then
-  echo "Error: connectagram executable not found in staged package or PREFIX" >&2
-  exit 1
-fi
-ELF_HDR="$(env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH")"
-echo "$ELF_HDR"
-ELF_MACHINE="$(printf '%s\\n' "$ELF_HDR" | awk -F: '/Machine:/ {gsub(/^[ \\t]+|[ \\t]+$/, "", $2); print $2; exit}')"
-HOST_ARCH="$(uname -m)"
-if { [ "$HOST_ARCH" = "x86_64" ] && printf '%s' "$ELF_MACHINE" | grep -qi "X86-64"; } || \\
-   { { [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; } && printf '%s' "$ELF_MACHINE" | grep -qi "AArch64"; }; then
-  QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" "$BIN_PATH" --version >/dev/null
-fi
-`,
+    test: elfTest(
+      'connectagram',
+      `QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" "$BIN_PATH" --version >/dev/null`,
+    ),
   },
 });
