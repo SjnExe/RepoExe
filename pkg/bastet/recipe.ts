@@ -6,10 +6,7 @@ export default defineRecipe({
   revision: 1,
   auto_update: true,
   update_strategy: 'git_tag',
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
-  component: 'main',
   section: 'games',
-  priority: 'optional',
   interface: 'tui',
   tags: ['game::tetris', 'interface::text-mode', 'uitoolkit::ncurses', 'role::program'],
   description:
@@ -19,14 +16,8 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'make',
   source: 'https://github.com/fph/bastet.git#{version}',
-  formats: ['apt'],
   build_deps: ['ncurses', 'boost', 'boost-headers'],
   deps: ['ncurses', 'boost'],
-  resources: {
-    zram: 0,
-    swap: 0,
-    tmpfs: 1,
-  },
   phases: {
     prepare: `sed -i 's/\$(CXX) -MM/\$(CXX) \$(CXXFLAGS) -MM/' Makefile
 sed -i 's|<boost/tr1/tr1/unordered_set>|<boost/unordered_set.hpp>|; s|std::tr1::unordered_set|boost::unordered_set|' BastetBlockChooser.hpp

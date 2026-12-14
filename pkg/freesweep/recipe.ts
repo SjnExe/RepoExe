@@ -6,10 +6,7 @@ export default defineRecipe({
   revision: 1,
   auto_update: true,
   update_strategy: 'git_tag',
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
-  component: 'main',
   section: 'games',
-  priority: 'optional',
   interface: 'tui',
   tags: ['game::puzzle', 'interface::text-mode', 'uitoolkit::ncurses', 'role::program'],
   description:
@@ -19,14 +16,8 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'autotools',
   source: 'https://github.com/rwestlund/freesweep.git#v{version}',
-  formats: ['apt'],
   build_deps: ['ncurses'],
   deps: ['ncurses'],
-  resources: {
-    zram: 0,
-    swap: 0,
-    tmpfs: 1,
-  },
   phases: {
     prepare: `for f in config.sub config.guess; do
   for src in "/usr/share/misc/$f" /usr/share/automake-*/"$f"; do

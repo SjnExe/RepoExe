@@ -6,10 +6,7 @@ export default defineRecipe({
   revision: 1,
   auto_update: true,
   update_strategy: 'git_tag',
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
-  component: 'main',
   section: 'games',
-  priority: 'optional',
   interface: 'cli',
   tags: ['game::puzzle', 'interface::commandline', 'role::program', 'implemented-in::c'],
   description:
@@ -19,14 +16,8 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'make',
   source: 'https://github.com/mendelmunkis/wordplay.git#{version}',
-  formats: ['apt'],
   build_deps: ['libicu'],
   deps: ['libicu'],
-  resources: {
-    zram: 0,
-    swap: 0,
-    tmpfs: 1,
-  },
   phases: {
     prepare: `set -e
 sed -i "s|\\"words721.txt\\"|\\"\${PREFIX}/share/wordplay/words721.txt\\"|g" wordplay.c

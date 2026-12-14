@@ -5,10 +5,7 @@ export default defineRecipe({
   version: '2.1',
   revision: 1,
   auto_update: false,
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
-  component: 'main',
   section: 'games',
-  priority: 'optional',
   interface: 'cli',
   tags: ['game::board:chess', 'interface::commandline', 'role::program', 'implemented-in::c++'],
   description: 'Strong UCI chess engine\n Classic open-source UCI chess engine by Fabien Letouzey.',
@@ -17,12 +14,6 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'make',
   source: 'https://salsa.debian.org/debian/fruit.git#upstream/{version}.dfsg',
-  formats: ['apt'],
-  resources: {
-    zram: 0,
-    swap: 0,
-    tmpfs: 1,
-  },
   phases: {
     make: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"

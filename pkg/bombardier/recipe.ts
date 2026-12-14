@@ -5,10 +5,7 @@ export default defineRecipe({
   version: '0.8.8',
   revision: 1,
   auto_update: false,
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
-  component: 'main',
   section: 'games',
-  priority: 'optional',
   interface: 'tui',
   tags: ['game::arcade', 'interface::text-mode', 'uitoolkit::ncurses', 'role::program'],
   description:
@@ -18,14 +15,8 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'make',
   source: 'https://salsa.debian.org/games-team/bombardier.git#debian/{version}',
-  formats: ['apt'],
   build_deps: ['ncurses'],
   deps: ['ncurses'],
-  resources: {
-    zram: 0,
-    swap: 0,
-    tmpfs: 1,
-  },
   phases: {
     prepare: `set -e
 sed -i "s|/var/games/bombardier/bdscore|\${PREFIX}/var/games/bombardier/bdscore|g" hof.c

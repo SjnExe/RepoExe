@@ -5,10 +5,7 @@ export default defineRecipe({
   version: '1.13',
   revision: 1,
   auto_update: false,
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
-  component: 'main',
   section: 'games',
-  priority: 'optional',
   interface: 'cli',
   tags: ['game::toys', 'interface::commandline', 'role::program', 'implemented-in::c'],
   description:
@@ -19,14 +16,8 @@ export default defineRecipe({
   build_system: 'make',
   source: 'http://deb.debian.org/debian/pool/main/r/randtype/randtype_{version}.orig.tar.gz',
   sha256: '8a5a3757c6b4b1716d1566008df9c6a33cc439a194ad77c1e6d9f34ef00aa953',
-  formats: ['apt'],
   build_deps: ['zlib'],
   deps: ['zlib'],
-  resources: {
-    zram: 0,
-    swap: 0,
-    tmpfs: 1,
-  },
   phases: {
     make: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"

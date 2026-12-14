@@ -6,10 +6,7 @@ export default defineRecipe({
   revision: 1,
   auto_update: true,
   update_strategy: 'git_tag',
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
-  component: 'main',
   section: 'games',
-  priority: 'optional',
   interface: 'cli',
   tags: ['game::board', 'interface::commandline', 'role::program', 'implemented-in::c++'],
   description:
@@ -19,7 +16,6 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'cmake',
   source: 'https://github.com/gcp/leela-zero.git#v{version}',
-  formats: ['apt'],
   build_deps: ['boost', 'boost-headers', 'eigen', 'zlib', 'opencl-headers', 'ocl-icd'],
   deps: ['boost', 'zlib', 'ocl-icd'],
   heavy_build: true,

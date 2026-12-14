@@ -6,10 +6,8 @@ export default defineRecipe({
   revision: 1,
   auto_update: true,
   update_strategy: 'git_tag',
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
   component: 'gui',
   section: 'games',
-  priority: 'optional',
   interface: 'gui',
   tags: ['game::puzzle', 'uitoolkit::sdl', 'interface::x11', 'role::program'],
   description:
@@ -19,7 +17,6 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'custom',
   source: 'https://github.com/DusteDdk/Wizznic.git#{version}',
-  formats: ['apt'],
   build_deps: ['sdl', 'sdl-image', 'sdl-mixer'],
   deps: ['sdl', 'sdl-image', 'sdl-mixer'],
   resources: {

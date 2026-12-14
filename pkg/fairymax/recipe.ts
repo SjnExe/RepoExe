@@ -5,10 +5,7 @@ export default defineRecipe({
   version: '5.0b',
   revision: 1,
   auto_update: false,
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
-  component: 'main',
   section: 'games',
-  priority: 'optional',
   interface: 'cli',
   tags: ['game::board:chess', 'interface::commandline', 'role::program', 'implemented-in::c'],
   description:
@@ -19,12 +16,6 @@ export default defineRecipe({
   build_system: 'make',
   source: 'http://deb.debian.org/debian/pool/main/f/fairymax/fairymax_{version}.orig.tar.gz',
   sha256: '3e36ba168aa10179225f8dd6953d1c39c4cd4526572765b2e9c77717efe3e52f',
-  formats: ['apt'],
-  resources: {
-    zram: 0,
-    swap: 0,
-    tmpfs: 1,
-  },
   phases: {
     make: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"

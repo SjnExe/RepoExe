@@ -7,9 +7,7 @@ export default defineRecipe({
   version: REPOEXE_VERSION,
   revision: 3,
   arch: 'all',
-  component: 'main',
   section: 'utils',
-  priority: 'optional',
   interface: 'cli',
   tags: [
     'role::program',
@@ -23,7 +21,6 @@ export default defineRecipe({
   homepage: 'https://github.com/SjnExe/RepoExe',
   maintainer: '@SjnExe',
   build_system: 'custom',
-  formats: ['apt'],
   resources: {
     zram: 0,
     swap: 0,
