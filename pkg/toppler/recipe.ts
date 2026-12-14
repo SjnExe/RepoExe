@@ -26,6 +26,7 @@ export default defineRecipe({
   },
   phases: {
     prepare: `sed -i 's/, fname)/, fname.c_str())/g' src/highscore.cc
+sed -i '1i #include <algorithm>' src/decl.cc
 if ! env -u PKG_CONFIG_LIBDIR -u PKG_CONFIG_PATH pkg-config --exists zlib sdl2 libpng SDL2_image 2>/dev/null; then
   sudo apt-get update -qq && sudo apt-get install -y -qq libsdl2-dev libsdl2-image-dev libpng-dev zlib1g-dev
 fi

@@ -25,7 +25,8 @@ export default defineRecipe({
     tmpfs: 2,
   },
   phases: {
-    prepare: `sed -i '1i #include <strings.h>' text.c
+    prepare: `sed -i '1i #include <string.h>' text.c
+sed -i 's/\\bindex(/strchr(/g' text.c
 `,
     make: `NDK_BIN="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 case "\${TARGET_ARCH:-aarch64}" in
