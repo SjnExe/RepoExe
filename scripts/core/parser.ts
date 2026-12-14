@@ -9,6 +9,32 @@ import type {
   SubpackageDefinition,
 } from './types.ts';
 
+function resolvePhaseScripts(rawPhases: unknown, pkgDir?: string): Record<string, string> {
+  if (!rawPhases || typeof rawPhases !== 'object') {
+    return {};
+  }
+  const resolved: Record<string, string> = {};
+  for (const [phase, value] of Object.entries(rawPhases as Record<string, unknown>)) {
+    if (typeof value !== 'string') {
+      continue;
+    }
+    if (value.startsWith('file:')) {
+      if (!pkgDir) {
+        throw new Error(`Phase '${phase}' uses 'file:' without a package directory`);
+      }
+      const relPath = value.slice('file:'.length).trim();
+      const fullPath = join(pkgDir, relPath);
+      if (!existsSync(fullPath)) {
+        throw new Error(`Phase '${phase}' references missing script file: ${fullPath}`);
+      }
+      resolved[phase] = readFileSync(fullPath, 'utf-8');
+    } else {
+      resolved[phase] = value;
+    }
+  }
+  return resolved;
+}
+
 export class RecipeCollisionError extends Error {
   constructor(message: string) {
     super(message);
@@ -307,7 +333,7 @@ export function normalizeRecipe(rawData: RecipeDefinition, pkgDir?: string): Pac
     cflags: rawData.cflags ? String(rawData.cflags) : null,
     cxxflags: rawData.cxxflags ? String(rawData.cxxflags) : null,
     ldflags: rawData.ldflags ? String(rawData.ldflags) : null,
-    phases: rawData.phases && typeof rawData.phases === 'object' ? rawData.phases : {},
+    phases: resolvePhaseScripts(rawData.phases, pkgDir),
     vars: rawData.vars && typeof rawData.vars === 'object' ? rawData.vars : {},
     env: rawData.env && typeof rawData.env === 'object' ? rawData.env : {},
     toolchains:
