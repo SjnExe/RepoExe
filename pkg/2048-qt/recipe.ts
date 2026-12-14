@@ -20,8 +20,8 @@ export default defineRecipe({
   build_system: 'custom',
   source: 'https://github.com/xiaoyong/2048-Qt.git#v{version}',
   formats: ['apt'],
-  build_deps: ['qt5-qtbase', 'qt5-qtdeclarative', 'qt5-qtquickcontrols'],
-  deps: ['qt5-qtbase', 'qt5-qtdeclarative', 'qt5-qtquickcontrols'],
+  build_deps: ['qt5-qtbase', 'qt5-qtdeclarative'],
+  deps: ['qt5-qtbase', 'qt5-qtdeclarative'],
   resources: {
     zram: 0,
     swap: 0,
