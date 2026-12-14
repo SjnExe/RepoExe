@@ -47,7 +47,7 @@ cmake -S . -B build -G Ninja \\
   -DBUILD_EDITOR=OFF \\
   -DSDL2_INCLUDE_DIR="\${PREFIX}/include/SDL2" \\
   -DSDL2_LIBRARY="\${PREFIX}/lib/libSDL2.so" \\
-  -DCMAKE_C_FLAGS="-DSDL_MAIN_HANDLED"
+  -DCMAKE_C_FLAGS="-DSDL_MAIN_HANDLED -Wno-error=deprecated-declarations"
 `,
     make: `ninja -C build -j4
 `,
