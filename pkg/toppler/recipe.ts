@@ -26,6 +26,9 @@ export default defineRecipe({
   },
   phases: {
     prepare: `sed -i 's/, fname)/, fname.c_str())/g' src/highscore.cc
+if ! env -u PKG_CONFIG_LIBDIR -u PKG_CONFIG_PATH pkg-config --exists zlib sdl2 libpng SDL2_image 2>/dev/null; then
+  sudo apt-get update -qq && sudo apt-get install -y -qq libsdl2-dev libsdl2-image-dev libpng-dev zlib1g-dev
+fi
 `,
     make: `NDK_BIN="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 case "\${TARGET_ARCH:-aarch64}" in
@@ -35,10 +38,14 @@ case "\${TARGET_ARCH:-aarch64}" in
   i686) CXX_BIN="\${NDK_BIN}/i686-linux-android24-clang++" ;;
   *) echo "Unsupported TARGET_ARCH: \${TARGET_ARCH}" >&2; exit 1 ;;
 esac
+PKG_CFLAGS_NATIVE="$(env -u PKG_CONFIG_LIBDIR -u PKG_CONFIG_PATH pkg-config --cflags zlib sdl2 libpng SDL2_image)"
+PKG_LIBS_NATIVE="$(env -u PKG_CONFIG_LIBDIR -u PKG_CONFIG_PATH pkg-config --libs zlib sdl2 libpng SDL2_image)"
 PKG_CONFIG_LIBDIR="\${PREFIX}/lib/pkgconfig" \\
 make -j4 \\
   TARGET_ARCH="" \\
   CXX="\${CXX_BIN}" \\
+  PKG_CFLAGS_NATIVE="\${PKG_CFLAGS_NATIVE}" \\
+  PKG_LIBS_NATIVE="\${PKG_LIBS_NATIVE}" \\
   PREFIX="\${PREFIX}" \\
   BINDIR="\${PREFIX}/bin" \\
   DATADIR="\${PREFIX}/share" \\
