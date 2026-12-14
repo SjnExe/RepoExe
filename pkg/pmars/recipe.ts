@@ -5,10 +5,8 @@ export default defineRecipe({
   version: '0.9.5',
   revision: 1,
   auto_update: false,
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
   component: 'gui',
   section: 'games',
-  priority: 'optional',
   interface: 'gui',
   tags: ['game::programming', 'interface::x11', 'x11::application', 'role::program'],
   description:
@@ -18,14 +16,8 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'make',
   source: 'https://salsa.debian.org/games-team/pmars.git#upstream/{version}',
-  formats: ['apt'],
   build_deps: ['libx11'],
   deps: ['libx11'],
-  resources: {
-    zram: 0,
-    swap: 0,
-    tmpfs: 1,
-  },
   phases: {
     make: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"

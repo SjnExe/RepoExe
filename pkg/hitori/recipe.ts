@@ -6,10 +6,8 @@ export default defineRecipe({
   revision: 1,
   auto_update: true,
   update_strategy: 'git_tag',
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
   component: 'gui',
   section: 'games',
-  priority: 'optional',
   interface: 'gui',
   tags: ['game::puzzle', 'uitoolkit::gtk', 'interface::x11', 'role::program'],
   description:
@@ -19,7 +17,6 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'custom',
   source: 'https://gitlab.gnome.org/GNOME/hitori.git#{version}',
-  formats: ['apt'],
   build_deps: ['gtk3', 'desktop-file-utils', 'shared-mime-info'],
   deps: ['gtk3'],
   resources: {

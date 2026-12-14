@@ -6,10 +6,8 @@ export default defineRecipe({
   revision: 1,
   auto_update: true,
   update_strategy: 'github_release',
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
   component: 'gui',
   section: 'games',
-  priority: 'optional',
   interface: 'gui',
   tags: ['game::board', 'uitoolkit::gtk', 'interface::x11', 'role::program'],
   description:
@@ -20,7 +18,6 @@ export default defineRecipe({
   build_system: 'custom',
   source:
     'https://github.com/fargiolas/gnome-mastermind/releases/download/v{version}/gnome-mastermind-{version}.tar.gz',
-  formats: ['apt'],
   build_deps: ['gtk3', 'desktop-file-utils', 'shared-mime-info'],
   deps: ['gtk3'],
   resources: {

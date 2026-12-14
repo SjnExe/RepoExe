@@ -7,9 +7,7 @@ export default defineRecipe({
   auto_update: true,
   update_strategy: 'git_tag',
   arch: 'all',
-  component: 'main',
   section: 'games',
-  priority: 'optional',
   interface: 'tui',
   tags: ['game::toys', 'interface::text-mode', 'implemented-in::sh', 'role::program'],
   description:
@@ -19,13 +17,7 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'make',
   source: 'https://github.com/pipeseroni/pipes.sh.git#v{version}',
-  formats: ['apt'],
   deps: ['bash'],
-  resources: {
-    zram: 0,
-    swap: 0,
-    tmpfs: 1,
-  },
   phases: {
     install: `make install PREFIX="\${PREFIX}" DESTDIR="\${DESTDIR}"
 `,

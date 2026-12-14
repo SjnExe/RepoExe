@@ -7,7 +7,6 @@ export default defineRecipe({
   arch: 'all',
   component: 'gui',
   section: 'games',
-  priority: 'optional',
   interface: 'gui',
   tags: ['game::board', 'uitoolkit::gtk', 'interface::x11', 'role::program'],
   description:
@@ -17,7 +16,6 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'custom',
   source: 'https://github.com/pychess/pychess/releases/download/{version}/pychess-{version}.tar.gz',
-  formats: ['apt'],
   deps: [
     'python',
     'pygobject',

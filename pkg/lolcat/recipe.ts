@@ -6,10 +6,7 @@ export default defineRecipe({
   revision: 1,
   auto_update: true,
   update_strategy: 'git_tag',
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
-  component: 'main',
   section: 'games',
-  priority: 'optional',
   interface: 'cli',
   tags: ['game::toys', 'interface::commandline', 'role::program', 'implemented-in::c'],
   description:
@@ -19,12 +16,6 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'make',
   source: 'https://github.com/jaseg/lolcat.git#v{version}',
-  formats: ['apt'],
-  resources: {
-    zram: 0,
-    swap: 0,
-    tmpfs: 1,
-  },
   phases: {
     make: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"

@@ -5,10 +5,7 @@ export default defineRecipe({
   version: '14.0.1',
   revision: 1,
   auto_update: false,
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
-  component: 'main',
   section: 'games',
-  priority: 'optional',
   interface: 'cli',
   tags: ['game::board:chess', 'interface::commandline', 'role::program', 'implemented-in::c++'],
   description:
@@ -18,7 +15,6 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'make',
   source: 'https://github.com/fairy-stockfish/Fairy-Stockfish.git#fairy_sf_14_0_1_xq',
-  formats: ['apt'],
   resources: {
     zram: 0,
     swap: 0,

@@ -5,10 +5,7 @@ export default defineRecipe({
   version: '4.1+git200714',
   revision: 1,
   auto_update: false,
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
-  component: 'main',
   section: 'games',
-  priority: 'optional',
   interface: 'cli',
   tags: ['game::board:chess', 'interface::commandline', 'role::program', 'implemented-in::c'],
   description:
@@ -19,12 +16,6 @@ export default defineRecipe({
   build_system: 'make',
   source: 'http://deb.debian.org/debian/pool/main/u/uci2wb/uci2wb_{version}.orig.tar.gz',
   sha256: '38390b5f07e24c0897a59f4c8de0e6b59e849e036d7a71171a0410e79545c9ee',
-  formats: ['apt'],
-  resources: {
-    zram: 0,
-    swap: 0,
-    tmpfs: 1,
-  },
   phases: {
     make: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"

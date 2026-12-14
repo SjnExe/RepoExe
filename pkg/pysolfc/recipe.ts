@@ -7,7 +7,6 @@ export default defineRecipe({
   arch: 'all',
   component: 'gui',
   section: 'games',
-  priority: 'optional',
   interface: 'gui',
   tags: ['game::card', 'uitoolkit::tk', 'interface::x11', 'role::program'],
   description:
@@ -17,7 +16,6 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'custom',
   source: 'https://github.com/shlomif/PySolFC.git#pysolfc-{version}',
-  formats: ['apt'],
   deps: ['python', 'python-tkinter', 'python-pillow'],
   resources: {
     zram: 0,

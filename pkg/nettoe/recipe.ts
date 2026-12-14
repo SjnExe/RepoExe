@@ -5,10 +5,7 @@ export default defineRecipe({
   version: '1.5.1',
   revision: 1,
   auto_update: false,
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
-  component: 'main',
   section: 'games',
-  priority: 'optional',
   interface: 'tui',
   tags: ['game::board', 'interface::text-mode', 'uitoolkit::ncurses', 'role::program'],
   description:
@@ -18,14 +15,8 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'autotools',
   source: 'https://salsa.debian.org/games-team/nettoe.git#upstream/{version}',
-  formats: ['apt'],
   build_deps: ['ncurses'],
   deps: ['ncurses'],
-  resources: {
-    zram: 0,
-    swap: 0,
-    tmpfs: 1,
-  },
   phases: {
     configure: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
