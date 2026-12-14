@@ -1,4 +1,4 @@
-import { defineRecipe } from '@core/types.ts';
+import { defineRecipe, elfTest } from '@core/types.ts';
 
 export default defineRecipe({
   name: 'gnome-nibbles',
@@ -6,10 +6,8 @@ export default defineRecipe({
   revision: 1,
   auto_update: true,
   update_strategy: 'git_tag',
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
   component: 'gui',
   section: 'games',
-  priority: 'optional',
   interface: 'gui',
   tags: ['game::arcade', 'uitoolkit::gtk', 'interface::x11', 'role::program'],
   description:
@@ -19,7 +17,6 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'custom',
   source: 'https://gitlab.gnome.org/GNOME/gnome-nibbles.git#{version}',
-  formats: ['apt'],
   build_deps: ['gtkmm4', 'gsound', 'desktop-file-utils', 'shared-mime-info'],
   deps: ['gtkmm4', 'gsound'],
   resources: {
@@ -57,26 +54,6 @@ if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/gnome-nibbles" 2>/dev/null || true
 fi
 `,
-    test: `BIN_PATH=""
-if [ -n "\${DESTDIR}" ] && [ -x "\${DESTDIR}\${PREFIX}/bin/gnome-nibbles" ]; then
-  BIN_PATH="\${DESTDIR}\${PREFIX}/bin/gnome-nibbles"
-elif [ -x "\${PREFIX}/bin/gnome-nibbles" ]; then
-  BIN_PATH="\${PREFIX}/bin/gnome-nibbles"
-fi
-if [ -z "$BIN_PATH" ]; then
-  echo "Error: gnome-nibbles executable not found" >&2
-  exit 1
-fi
-READELF_OUT="$(env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH")"
-echo "$READELF_OUT"
-HOST_ARCH="$(uname -m)"
-ELF_MACHINE="$(printf '%s\\n' "$READELF_OUT" | awk -F: '/Machine:/ {gsub(/^[ \\t]+|[ \\t]+$/, "", $2); print $2}')"
-if { [ "$HOST_ARCH" = "x86_64" ] && [ "$ELF_MACHINE" = "Advanced Micro Devices X86-64" ]; } || \\
-   { { [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; } && [ "$ELF_MACHINE" = "AArch64" ] && [ -e /system/bin/linker64 ]; }; then
-  if [ -n "\${DISPLAY:-}" ]; then
-    env -u LD_LIBRARY_PATH "$BIN_PATH" --help >/dev/null
-  fi
-fi
-`,
+    test: elfTest('gnome-nibbles'),
   },
 });
