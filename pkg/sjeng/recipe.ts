@@ -31,7 +31,7 @@ case "\${ARCH_SEL}" in
 esac
 export CC="\${NDK_BIN}/\${CLANG_PREFIX}-clang"
 export CPPFLAGS="-I\${PREFIX}/include"
-export CFLAGS="\${CFLAGS} -O2 -std=gnu89 -Wno-error=implicit-int -Wno-error=implicit-function-declaration -I\${PREFIX}/include"
+export CFLAGS="\${CFLAGS} -O2 -fcommon -std=gnu89 -Wno-error=implicit-int -Wno-error=implicit-function-declaration -I\${PREFIX}/include"
 export LDFLAGS="\${LDFLAGS} -L\${PREFIX}/lib -Wl,-rpath=\${PREFIX}/lib"
 autoreconf -fi || true
 ./configure --host="\${HOST_TRIPLE}" --prefix="\${PREFIX}"

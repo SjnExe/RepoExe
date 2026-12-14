@@ -38,10 +38,9 @@ make -j4 compile \\
 `,
     install: `set -e
 for bin in hoichess hoixiangqi; do
-  if [ -x "bin/$bin" ]; then
-    install -Dm755 "bin/$bin" "\${DESTDIR}\${PREFIX}/bin/$bin"
-  elif [ -x "src/$bin" ]; then
-    install -Dm755 "src/$bin" "\${DESTDIR}\${PREFIX}/bin/$bin"
+  BIN_FILE="$(find build -name "$bin" -type f | head -n1)"
+  if [ -n "$BIN_FILE" ]; then
+    install -Dm755 "$BIN_FILE" "\${DESTDIR}\${PREFIX}/bin/$bin"
   fi
   if [ -x "\${DESTDIR}\${PREFIX}/bin/$bin" ] && command -v termux-elf-cleaner >/dev/null 2>&1; then
     termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/$bin" 2>/dev/null || true

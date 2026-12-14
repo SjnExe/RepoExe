@@ -19,7 +19,8 @@ export default defineRecipe({
   build_deps: ['ncurses'],
   deps: ['ncurses'],
   phases: {
-    prepare: `for f in config.sub config.guess; do
+    prepare: `sed -i 's/^CC = gcc$/CC = @CC@/' src/Makefile.in testsuite/Makefile.in
+for f in config.sub config.guess; do
   if [ -f "/usr/share/misc/$f" ]; then
     cp -f "/usr/share/misc/$f" "$f"
   else
