@@ -13,9 +13,16 @@ function getGitHubHeaders(): Record<string, string> {
   return headers;
 }
 
-export function extractSemver(raw: string): string | null {
+export function extractSemver(raw: string, allowIntegerOnly = false): string | null {
   const match = raw.match(/v?(\d+\.\d+(?:\.\d+)?(?:[a-zA-Z0-9.-]+)?)/);
-  return match ? match[1] : null;
+  if (match) {
+    return match[1];
+  }
+  if (allowIntegerOnly) {
+    const intMatch = raw.match(/^v?(\d+(?:[a-zA-Z0-9.+-]+)?)$/);
+    return intMatch ? intMatch[1] : null;
+  }
+  return null;
 }
 
 export function compareSemver(a: string, b: string): number {
@@ -105,7 +112,12 @@ export async function fetchGithubRelease(owner: string, repo: string): Promise<s
       const tag = data.tag_name || '';
       return extractSemver(tag);
     }
-  } catch {}
+    console.error(
+      `[upstream_check] GitHub release check failed for ${owner}/${repo}: HTTP ${resp.status}`,
+    );
+  } catch (err) {
+    console.error(`[upstream_check] GitHub release check error for ${owner}/${repo}: ${err}`);
+  }
   return null;
 }
 
@@ -138,38 +150,93 @@ export async function fetchGithubTag(owner: string, repo: string): Promise<strin
         versions.sort(compareSemver);
         return versions[versions.length - 1];
       }
+    } else {
+      console.error(
+        `[upstream_check] GitHub tag check failed for ${owner}/${repo}: HTTP ${resp.status}`,
+      );
     }
-  } catch {}
+  } catch (err) {
+    console.error(`[upstream_check] GitHub tag check error for ${owner}/${repo}: ${err}`);
+  }
   return null;
 }
 
-export function fetchGitTag(gitUrl: string): string | null {
-  const cleanUrl = gitUrl.split('#')[0];
+export function extractVersionFromTag(
+  tag: string,
+  tagTemplate?: string,
+  allowIntegerOnly = false,
+  currentVersion?: string,
+): string | null {
+  let candidate = tag;
+  let integerAllowed = allowIntegerOnly;
+  let normalizedTemplate = tagTemplate;
+  if (normalizedTemplate && !normalizedTemplate.includes('{version}') && currentVersion) {
+    normalizedTemplate = normalizedTemplate.replace(currentVersion, '{version}');
+  }
+
+  if (normalizedTemplate && normalizedTemplate.includes('{version}')) {
+    const idx = normalizedTemplate.indexOf('{version}');
+    const prefix = normalizedTemplate.slice(0, idx);
+    const suffix = normalizedTemplate.slice(idx + '{version}'.length);
+    if (!tag.startsWith(prefix) || (suffix && !tag.endsWith(suffix))) {
+      return null;
+    }
+    candidate = tag.slice(prefix.length, suffix ? tag.length - suffix.length : undefined);
+    if (!candidate || candidate.includes('/')) {
+      return null;
+    }
+    if (prefix) {
+      integerAllowed = integerAllowed || /^\d+$/.test(candidate);
+    }
+  } else if (tag.startsWith('debian/')) {
+    return null;
+  }
+
+  const ver = extractSemver(candidate, integerAllowed);
+  if (!ver) {
+    return null;
+  }
+  const suffixMatch = ver.match(/^\d+(?:\.\d+)*(.*)$/);
+  const suffix = suffixMatch ? suffixMatch[1] : '';
+  if (suffix && /(alpha|beta|rc|dev|test)/i.test(suffix)) {
+    return null;
+  }
+  return ver;
+}
+
+export function fetchGitTag(
+  gitUrl: string,
+  allowIntegerOnly = false,
+  currentVersion?: string,
+): string | null {
+  const hashIdx = gitUrl.indexOf('#');
+  const cleanUrl = hashIdx === -1 ? gitUrl : gitUrl.slice(0, hashIdx);
+  const tagTemplate = hashIdx === -1 ? undefined : gitUrl.slice(hashIdx + 1);
   const res = Bun.spawnSync(['git', 'ls-remote', '--tags', '--refs', cleanUrl], {
     stdout: 'pipe',
     stderr: 'pipe',
   });
   const stdout = res.stdout ? new TextDecoder().decode(res.stdout) : '';
-  if (res.exitCode === 0 && stdout) {
+  if (res.exitCode !== 0) {
+    const stderr = res.stderr ? new TextDecoder().decode(res.stderr).trim() : '';
+    console.error(
+      `[upstream_check] git ls-remote failed for ${cleanUrl}: ${stderr || `exit ${res.exitCode}`}`,
+    );
+    return null;
+  }
+  if (stdout) {
     const lines = stdout.trim().split('\n');
     const versions: string[] = [];
     for (const line of lines) {
       if (line.includes('^{}')) {
         continue;
       }
-      const tag = line.split('/').pop() || '';
-      const ver = extractSemver(tag);
-      if (!ver) {
-        continue;
+      const ref = line.split('\t')[1] || '';
+      const tag = ref.replace(/^refs\/tags\//, '') || line.split('/').pop() || '';
+      const ver = extractVersionFromTag(tag, tagTemplate, allowIntegerOnly, currentVersion);
+      if (ver) {
+        versions.push(ver);
       }
-      const dashIdx = ver.indexOf('-');
-      if (dashIdx !== -1) {
-        const pre = ver.slice(dashIdx + 1);
-        if (/(alpha|beta|rc|dev|test)/i.test(pre)) {
-          continue;
-        }
-      }
-      versions.push(ver);
     }
     if (versions.length > 0) {
       versions.sort(compareSemver);
@@ -198,7 +265,7 @@ export async function checkPackageUpstream(recipe: PackageRecipe): Promise<strin
       }
     }
   } else if (strategy === 'git_tag') {
-    return fetchGitTag(srcUrl);
+    return fetchGitTag(srcUrl, !recipe.version.includes('.'), recipe.version);
   } else if (strategy === 'custom' && recipe.custom_update_cmd) {
     const res = Bun.spawnSync(['sh', '-c', recipe.custom_update_cmd], {
       stdout: 'pipe',
