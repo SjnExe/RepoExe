@@ -39,6 +39,7 @@ permissions:
   pages: write
   pull-requests: read
   id-token: write
+  packages: read
 
 jobs:
   generate-matrix:
