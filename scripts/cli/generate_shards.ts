@@ -731,6 +731,47 @@ export async function getMissingReleasePackages(
   }
 }
 
+export function getGitCommitMessages(repoRoot: string): string {
+  const baseRef = (process.env.GITHUB_BASE_REF || '').trim();
+  const eventBefore = (process.env.GITHUB_EVENT_BEFORE || '').trim();
+
+  let logRange: string[] | null = null;
+  if (baseRef) {
+    logRange = [`origin/${baseRef}..HEAD`];
+  } else if (eventBefore && eventBefore !== '0000000000000000000000000000000000000000') {
+    const verifyBefore = spawnSync('git', ['rev-parse', '--verify', eventBefore], {
+      cwd: repoRoot,
+    });
+    if (verifyBefore.status === 0) {
+      logRange = [`${eventBefore}..HEAD`];
+    }
+  }
+
+  if (logRange) {
+    const res = spawnSync('git', ['log', '--format=%B', ...logRange], {
+      cwd: repoRoot,
+      encoding: 'utf-8',
+    });
+    if (res.status === 0 && res.stdout) {
+      return res.stdout;
+    }
+  }
+
+  const headRes = spawnSync('git', ['log', '-1', '--format=%B', 'HEAD'], {
+    cwd: repoRoot,
+    encoding: 'utf-8',
+  });
+  return headRes.status === 0 && headRes.stdout ? headRes.stdout : '';
+}
+
+export function matchesSkipBuildFlag(commitText: string): boolean {
+  return /\[skip build\]|%SKIP_BUILD%|\[no-ci\]|^\s*no-ci\s*$/im.test(commitText);
+}
+
+export function matchesSkipUploadTestFlag(commitText: string): boolean {
+  return matchesSkipBuildFlag(commitText) || /\[skip upload-test\]/i.test(commitText);
+}
+
 async function main(): Promise<void> {
   const repoRoot = resolve('.');
   const pkgsDir = join(repoRoot, 'pkg');
@@ -742,8 +783,14 @@ async function main(): Promise<void> {
   let targetPkgs: string[];
   let isExplicit = false;
 
+  const commitText = getGitCommitMessages(repoRoot);
+  const skipBuild = (!rawInput || rawInput === 'auto') && matchesSkipBuildFlag(commitText);
+  const skipUploadTest = skipBuild || matchesSkipUploadTestFlag(commitText);
+
   const historicalDurations = new Map<string, Record<string, number>>();
-  if (!rawInput || rawInput === 'auto') {
+  if (skipBuild) {
+    targetPkgs = [];
+  } else if (!rawInput || rawInput === 'auto') {
     const diffFiles = getGitDiffFiles(repoRoot);
     const changedPkgs = Array.from(getChangedPackages(repoRoot, dag));
     const isPullRequest = Boolean((process.env.GITHUB_BASE_REF || '').trim());
@@ -795,15 +842,10 @@ async function main(): Promise<void> {
     }
   }
 
-  const matrix = await buildMatrixLayer(
-    targetPkgs,
-    pkgsDir,
-    dag,
-    isExplicit,
-    20,
-    historicalDurations,
-  );
-  console.log(JSON.stringify({ matrix }));
+  const matrix = skipBuild
+    ? []
+    : await buildMatrixLayer(targetPkgs, pkgsDir, dag, isExplicit, 20, historicalDurations);
+  console.log(JSON.stringify({ matrix, skip_build: skipBuild, skip_upload_test: skipUploadTest }));
 }
 
 if (import.meta.main) {

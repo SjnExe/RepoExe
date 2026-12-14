@@ -46,6 +46,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
+      skip_build: ${{ steps.matrix.outputs.skip_build }}
+      skip_upload_test: ${{ steps.matrix.outputs.skip_upload_test }}
       should_publish: ${{ steps.decision.outputs.should_publish }}
     steps:
       - name: Checkout Code
@@ -95,7 +97,13 @@ jobs:
         run: |
           JSON_OUT="$(bun run shards)"
           MATRIX="$(echo "$JSON_OUT" | jq -c '.matrix')"
-          echo "matrix=${MATRIX}" >> "$GITHUB_OUTPUT"
+          SKIP_BUILD="$(echo "$JSON_OUT" | jq -r '.skip_build // false')"
+          SKIP_UPLOAD_TEST="$(echo "$JSON_OUT" | jq -r '.skip_upload_test // false')"
+          {
+            echo "matrix=${MATRIX}"
+            echo "skip_build=${SKIP_BUILD}"
+            echo "skip_upload_test=${SKIP_UPLOAD_TEST}"
+          } >> "$GITHUB_OUTPUT"
 
   lint-audit:
     name: Lint & Code Quality Audit
@@ -160,11 +168,14 @@ jobs:
 
   upload-test:
     name: Upload Test (Version Bump Check)
+    needs: [generate-matrix]
     if: >-
       ${{ github.event_name == 'pull_request'
-      && !contains(github.event.head_commit.message, '[skip upload-test]')
+      && needs.generate-matrix.outputs.skip_upload_test != 'true'
       && !contains(github.event.pull_request.title, '[skip upload-test]')
-      && !contains(github.event.pull_request.labels.*.name, 'skip-upload-test') }}
+      && !contains(github.event.pull_request.title, '[skip build]')
+      && !contains(github.event.pull_request.labels.*.name, 'skip-upload-test')
+      && !contains(github.event.pull_request.labels.*.name, 'skip-build') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -247,8 +258,8 @@ jobs:
     needs: [generate-matrix, lint-audit, test-suite]
     if: >-
       ${{ !inputs.skip_build
+      && needs.generate-matrix.outputs.skip_build != 'true'
       && needs.generate-matrix.outputs.matrix != '[]'
-      && !contains(github.event.head_commit.message, '[skip build]')
       && !contains(github.event.pull_request.title, '[skip build]')
       && !contains(github.event.pull_request.labels.*.name, 'skip-build') }}
     runs-on: ubuntu-latest
