@@ -36,11 +36,18 @@ case "\${TARGET_ARCH:-aarch64}" in
 esac
 QMAKE_BIN="$PWD/.qmake-bin"
 mkdir -p "$QMAKE_BIN"
-ln -sf "\${NDK_BIN}/\${TRIPLE}-clang" "$QMAKE_BIN/\${BARE_TRIPLE}-clang"
-ln -sf "\${NDK_BIN}/\${TRIPLE}-clang++" "$QMAKE_BIN/\${BARE_TRIPLE}-clang++"
+cat > "$QMAKE_BIN/\${BARE_TRIPLE}-clang" <<EOF
+#!/bin/sh
+exec "\${NDK_BIN}/\${TRIPLE}-clang" "\$@"
+EOF
+cat > "$QMAKE_BIN/\${BARE_TRIPLE}-clang++" <<EOF
+#!/bin/sh
+exec "\${NDK_BIN}/\${TRIPLE}-clang++" "\$@"
+EOF
+chmod +x "$QMAKE_BIN/\${BARE_TRIPLE}-clang" "$QMAKE_BIN/\${BARE_TRIPLE}-clang++"
 if [ "$BARE_TRIPLE" = "armv7a-linux-androideabi" ]; then
-  ln -sf "\${NDK_BIN}/\${TRIPLE}-clang" "$QMAKE_BIN/arm-linux-androideabi-clang"
-  ln -sf "\${NDK_BIN}/\${TRIPLE}-clang++" "$QMAKE_BIN/arm-linux-androideabi-clang++"
+  cp "$QMAKE_BIN/\${BARE_TRIPLE}-clang" "$QMAKE_BIN/arm-linux-androideabi-clang"
+  cp "$QMAKE_BIN/\${BARE_TRIPLE}-clang++" "$QMAKE_BIN/arm-linux-androideabi-clang++"
 fi
 export PATH="$QMAKE_BIN:\${PREFIX}/opt/qt/cross/bin:\${NDK_BIN}:\${PATH}"
 export CC="\${NDK_BIN}/\${TRIPLE}-clang"
@@ -54,6 +61,7 @@ export CXX="\${NDK_BIN}/\${TRIPLE}-clang++"
   "QMAKE_AR=\${NDK_BIN}/llvm-ar cqs" \\
   "QMAKE_NM=\${NDK_BIN}/llvm-nm -P" \\
   "QMAKE_OBJCOPY=\${NDK_BIN}/llvm-objcopy" \\
+  "QMAKE_PKG_CONFIG=pkg-config" \\
   "QMAKE_STRIP=\${NDK_BIN}/llvm-strip" \\
   "PREFIX=\${PREFIX}"
 `,
