@@ -1,6 +1,11 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 
-import { buildMatrixLayer, getMissingReleasePackages } from '../cli/generate_shards.ts';
+import {
+  buildMatrixLayer,
+  getMissingReleasePackages,
+  matchesSkipBuildFlag,
+  matchesSkipUploadTestFlag,
+} from '../cli/generate_shards.ts';
 import { DependencyGraph } from '../utils/dag.ts';
 import { createRecipe } from './fixtures.ts';
 
@@ -233,5 +238,20 @@ describe('Matrix Shards & Concurrency Optimization (scripts/cli/generate_shards.
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  test('matchesSkipBuildFlag detects [skip build], %SKIP_BUILD%, and no-ci in commit messages', (): void => {
+    expect(matchesSkipBuildFlag('chore: simplify recipes\n\n[skip build]')).toBeTrue();
+    expect(matchesSkipBuildFlag('chore: simplify recipes\n\n%SKIP_BUILD%')).toBeTrue();
+    expect(matchesSkipBuildFlag('chore: simplify recipes\n\nno-ci')).toBeTrue();
+    expect(matchesSkipBuildFlag('chore: simplify recipes [no-ci]')).toBeTrue();
+    expect(matchesSkipBuildFlag('feat: add new game')).toBeFalse();
+    expect(matchesSkipBuildFlag('chore: fix no-ci-unrelated word')).toBeFalse();
+  });
+
+  test('matchesSkipUploadTestFlag detects [skip upload-test] and inherits skip-build flags', (): void => {
+    expect(matchesSkipUploadTestFlag('chore: tweak\n\n[skip upload-test]')).toBeTrue();
+    expect(matchesSkipUploadTestFlag('chore: tweak\n\nno-ci')).toBeTrue();
+    expect(matchesSkipUploadTestFlag('feat: bump version')).toBeFalse();
   });
 });
