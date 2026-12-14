@@ -1,4 +1,4 @@
-import { defineRecipe } from '@core/types.ts';
+import { defineRecipe, elfTest } from '@core/types.ts';
 
 export default defineRecipe({
   name: 'swell-foop',
@@ -6,10 +6,8 @@ export default defineRecipe({
   revision: 1,
   auto_update: true,
   update_strategy: 'git_tag',
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
   component: 'gui',
   section: 'games',
-  priority: 'optional',
   interface: 'gui',
   tags: ['game::puzzle', 'uitoolkit::gtk', 'interface::x11', 'role::program'],
   description:
@@ -19,7 +17,6 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'custom',
   source: 'https://gitlab.gnome.org/GNOME/swell-foop.git#{version}',
-  formats: ['apt'],
   build_deps: ['gtk4', 'libadwaita', 'librsvg', 'libgee', 'desktop-file-utils', 'shared-mime-info'],
   deps: ['gtk4', 'libadwaita', 'librsvg', 'libgee'],
   resources: {
@@ -28,7 +25,10 @@ export default defineRecipe({
     tmpfs: 2,
   },
   phases: {
+    prepare: `command -v valac >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -yq --no-install-recommends valac)
+`,
     configure: `export SCCACHE_DISABLE=1
+export XDG_DATA_DIRS="\${PREFIX}/share:\${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 mkdir -p "\${PREFIX}/bin"
 mkdir -p "\${PREFIX}/host-bin"
 if command -v glib-compile-resources >/dev/null 2>&1; then
@@ -47,7 +47,8 @@ meson setup build \\
   --libdir="\${PREFIX}/lib" \\
   -Dwarning_level=0
 `,
-    make: `ninja -C build -j4
+    make: `export XDG_DATA_DIRS="\${PREFIX}/share:\${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+ninja -C build -j4
 `,
     install: `DESTDIR="\${DESTDIR}" ninja -C build install
 rm -rf "\${PREFIX}/host-bin"
@@ -56,26 +57,6 @@ if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/swell-foop" 2>/dev/null || true
 fi
 `,
-    test: `BIN_PATH=""
-if [ -n "\${DESTDIR}" ] && [ -x "\${DESTDIR}\${PREFIX}/bin/swell-foop" ]; then
-  BIN_PATH="\${DESTDIR}\${PREFIX}/bin/swell-foop"
-elif [ -x "\${PREFIX}/bin/swell-foop" ]; then
-  BIN_PATH="\${PREFIX}/bin/swell-foop"
-fi
-if [ -z "$BIN_PATH" ]; then
-  echo "Error: swell-foop executable not found" >&2
-  exit 1
-fi
-READELF_OUT="$(env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH")"
-echo "$READELF_OUT"
-HOST_ARCH="$(uname -m)"
-ELF_MACHINE="$(printf '%s\\n' "$READELF_OUT" | awk -F: '/Machine:/ {gsub(/^[ \\t]+|[ \\t]+$/, "", $2); print $2}')"
-if { [ "$HOST_ARCH" = "x86_64" ] && [ "$ELF_MACHINE" = "Advanced Micro Devices X86-64" ]; } || \\
-   { { [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; } && [ "$ELF_MACHINE" = "AArch64" ] && [ -e /system/bin/linker64 ]; }; then
-  if [ -n "\${DISPLAY:-}" ]; then
-    env -u LD_LIBRARY_PATH "$BIN_PATH" --help >/dev/null
-  fi
-fi
-`,
+    test: elfTest('swell-foop'),
   },
 });
