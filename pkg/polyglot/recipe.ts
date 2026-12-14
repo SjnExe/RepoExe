@@ -18,6 +18,7 @@ export default defineRecipe({
   sha256: 'c4fda7a139e5b0165d22c0d6365dd600448955667ca58090586c58588e6a4581',
   phases: {
     prepare: `sed -i '/<sys\\/timeb\\.h>/d' util.h
+sed -i '/<wordexp\\.h>/d; /wordexp_t p;/d; s/#if 0/#if 1/' pipex_posix.c
 `,
     configure: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
