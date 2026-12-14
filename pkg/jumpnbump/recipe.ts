@@ -41,6 +41,7 @@ make -C data TARGET_ARCH=""
 # Clean host modify objects/binaries so NDK rebuilds them for target
 make -C modify clean TARGET_ARCH=""
 rm -f gobpack jnbpack jnbunpack
+export CFLAGS="-Wall -O2 -ffast-math -funroll-loops -fno-common \${CFLAGS:-}"
 make -j4 \\
   TARGET_ARCH="" \\
   SYSINSTALL=1 \\
@@ -49,7 +50,6 @@ make -j4 \\
   CC="\${CC_BIN}" \\
   SDL_CFLAGS="\${SDL_CFLAGS}" \\
   SDL_LIBS="\${SDL_LIBS}" \\
-  CFLAGS="-Wall -O2 -ffast-math -funroll-loops -fno-common -Dstricmp=strcasecmp -Dstrnicmp=strncasecmp -DNDEBUG -DUSE_SDL -DUSE_NET -DZLIB_SUPPORT -DBZLIB_SUPPORT -DGAMEDATADIR=\\\\\\"\${PREFIX}/share/games\\\\\\" \${SDL_CFLAGS} -I." \\
   LDFLAGS="-L\${PREFIX}/lib \${LDFLAGS:-}"
 `,
     install: `make install \\
