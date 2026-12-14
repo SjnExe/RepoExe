@@ -1,5 +1,5 @@
 variable "REPO_OWNER" {
-  default = "sjnexe"
+  default = "orgexe"
 }
 
 group "default" {
