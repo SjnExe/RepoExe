@@ -1,14 +1,11 @@
-import { defineRecipe } from '@core/types.ts';
+import { defineRecipe, elfTest } from '@core/types.ts';
 
 export default defineRecipe({
   name: 'hoichess',
   version: '0.22.0',
   revision: 1,
   auto_update: false,
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
-  component: 'main',
   section: 'games',
-  priority: 'optional',
   interface: 'cli',
   tags: ['game::board:chess', 'interface::commandline', 'role::program', 'implemented-in::c++'],
   description:
@@ -19,13 +16,9 @@ export default defineRecipe({
   build_system: 'make',
   source: 'http://deb.debian.org/debian/pool/main/h/hoichess/hoichess_{version}.orig.tar.gz',
   sha256: '27a431dfc2671156e3180cf99b7b681b85b52e7bbe9776e2b95441bee603cf7a',
-  formats: ['apt'],
-  resources: {
-    zram: 0,
-    swap: 0,
-    tmpfs: 1,
-  },
   phases: {
+    prepare: `sed -i 's/ -lpthread//g' src/build/configure.d/check-pthread.sh src/Makefile
+`,
     make: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 ARCH_SEL="\${TARGET_ARCH:-aarch64}"
@@ -55,17 +48,6 @@ for bin in hoichess hoixiangqi; do
   fi
 done
 `,
-    test: `BIN_PATH="$(command -v hoichess 2>/dev/null || true)"
-if [ -z "$BIN_PATH" ] && [ -n "\${DESTDIR}" ] && [ -x "\${DESTDIR}\${PREFIX}/bin/hoichess" ]; then
-  BIN_PATH="\${DESTDIR}\${PREFIX}/bin/hoichess"
-elif [ -z "$BIN_PATH" ] && [ -x "\${PREFIX}/bin/hoichess" ]; then
-  BIN_PATH="\${PREFIX}/bin/hoichess"
-fi
-if [ -z "$BIN_PATH" ]; then
-  echo "Error: hoichess executable not found" >&2
-  exit 1
-fi
-env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH"
-`,
+    test: elfTest('hoichess'),
   },
 });

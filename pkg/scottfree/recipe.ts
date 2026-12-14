@@ -1,14 +1,11 @@
-import { defineRecipe } from '@core/types.ts';
+import { defineRecipe, elfTest } from '@core/types.ts';
 
 export default defineRecipe({
   name: 'scottfree',
   version: '1.14',
   revision: 1,
   auto_update: false,
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
-  component: 'main',
   section: 'games',
-  priority: 'optional',
   interface: 'tui',
   tags: ['game::adventure', 'interface::text-mode', 'uitoolkit::ncurses', 'role::program'],
   description:
@@ -19,14 +16,8 @@ export default defineRecipe({
   build_system: 'make',
   source: 'http://deb.debian.org/debian/pool/main/s/scottfree/scottfree_{version}.orig.tar.gz',
   sha256: '13117ab3023245a095186ad769c4feffa45c4c3c0e891d9d738bcae87d995ddb',
-  formats: ['apt'],
   build_deps: ['ncurses'],
   deps: ['ncurses'],
-  resources: {
-    zram: 0,
-    swap: 0,
-    tmpfs: 1,
-  },
   phases: {
     make: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -39,7 +30,7 @@ case "\${ARCH_SEL}" in
   i686) CLANG_PREFIX="i686-linux-android24" ;;
 esac
 CC="\${NDK_BIN}/\${CLANG_PREFIX}-clang"
-"\${CC}" \${CFLAGS} -O2 -std=gnu89 -Wno-error=implicit-int -Wno-error=implicit-function-declaration \\
+"\${CC}" \${CFLAGS} -O2 -std=gnu89 -Wno-error=implicit-int -Wno-error=implicit-function-declaration -Wno-error=return-mismatch \\
   -I"\${PREFIX}/include" -I"\${PREFIX}/include/ncursesw" \\
   ScottCurses.c \\
   \${LDFLAGS} -L"\${PREFIX}/lib" -Wl,-rpath="\${PREFIX}/lib" -lncursesw \\
@@ -51,17 +42,6 @@ if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/scottfree" 2>/dev/null || true
 fi
 `,
-    test: `BIN_PATH="$(command -v scottfree 2>/dev/null || true)"
-if [ -z "$BIN_PATH" ] && [ -n "\${DESTDIR}" ] && [ -x "\${DESTDIR}\${PREFIX}/bin/scottfree" ]; then
-  BIN_PATH="\${DESTDIR}\${PREFIX}/bin/scottfree"
-elif [ -z "$BIN_PATH" ] && [ -x "\${PREFIX}/bin/scottfree" ]; then
-  BIN_PATH="\${PREFIX}/bin/scottfree"
-fi
-if [ -z "$BIN_PATH" ]; then
-  echo "Error: scottfree executable not found" >&2
-  exit 1
-fi
-env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH"
-`,
+    test: elfTest('scottfree'),
   },
 });

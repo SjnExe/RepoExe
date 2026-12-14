@@ -1,4 +1,4 @@
-import { defineRecipe } from '@core/types.ts';
+import { defineRecipe, elfTest } from '@core/types.ts';
 
 export default defineRecipe({
   name: 'colossal-cave-adventure',
@@ -6,10 +6,7 @@ export default defineRecipe({
   revision: 1,
   auto_update: true,
   update_strategy: 'git_tag',
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
-  component: 'main',
   section: 'games',
-  priority: 'optional',
   interface: 'cli',
   tags: ['game::adventure', 'interface::commandline', 'role::program', 'implemented-in::c'],
   description:
@@ -19,15 +16,13 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'make',
   source: 'https://gitlab.com/esr/open-adventure.git#{version}',
-  formats: ['apt'],
   build_deps: ['libedit'],
   deps: ['libedit'],
-  resources: {
-    zram: 0,
-    swap: 0,
-    tmpfs: 1,
-  },
   phases: {
+    prepare: `curl -fsSL https://files.pythonhosted.org/packages/54/ed/79a089b6be93607fa5cdaedf301d7dfb23af5f25c398d5ead2525b063e17/pyyaml-6.0.2.tar.gz | tar xz --strip-components=2 -C . --wildcards '*/lib/yaml'
+PYTHONPATH="$PWD" python3 ./make_dungeon.py
+rm -rf yaml
+`,
     make: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 ARCH_SEL="\${TARGET_ARCH:-aarch64}"
@@ -50,17 +45,6 @@ if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/advent" 2>/dev/null || true
 fi
 `,
-    test: `BIN_PATH="$(command -v advent 2>/dev/null || true)"
-if [ -z "$BIN_PATH" ] && [ -n "\${DESTDIR}" ] && [ -x "\${DESTDIR}\${PREFIX}/bin/advent" ]; then
-  BIN_PATH="\${DESTDIR}\${PREFIX}/bin/advent"
-elif [ -z "$BIN_PATH" ] && [ -x "\${PREFIX}/bin/advent" ]; then
-  BIN_PATH="\${PREFIX}/bin/advent"
-fi
-if [ -z "$BIN_PATH" ]; then
-  echo "Error: advent executable not found" >&2
-  exit 1
-fi
-env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH"
-`,
+    test: elfTest('advent'),
   },
 });
