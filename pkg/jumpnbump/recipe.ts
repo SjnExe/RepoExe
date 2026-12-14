@@ -1,4 +1,4 @@
-import { defineRecipe } from '@core/types.ts';
+import { defineRecipe, elfTest } from '@core/types.ts';
 
 export default defineRecipe({
   name: 'jumpnbump',
@@ -6,10 +6,8 @@ export default defineRecipe({
   revision: 1,
   auto_update: true,
   update_strategy: 'git_tag',
-  arch: ['aarch64', 'arm', 'x86_64', 'i686'],
   component: 'gui',
   section: 'games',
-  priority: 'optional',
   interface: 'gui',
   tags: ['game::arcade', 'uitoolkit::sdl', 'interface::x11', 'role::program'],
   description:
@@ -19,7 +17,6 @@ export default defineRecipe({
   maintainer: '@SjnExe',
   build_system: 'custom',
   source: 'https://gitlab.com/LibreGames/jumpnbump.git#{version}',
-  formats: ['apt'],
   build_deps: ['sdl2', 'sdl2-mixer', 'sdl2-net', 'bzip2', 'zlib'],
   deps: ['sdl2', 'sdl2-mixer', 'sdl2-net', 'bzip2', 'zlib'],
   resources: {
@@ -39,47 +36,34 @@ esac
 SDL_CFLAGS="$(pkg-config --cflags sdl2 2>/dev/null || echo "-I\${PREFIX}/include/SDL2")"
 SDL_LIBS="$(pkg-config --libs sdl2 2>/dev/null || echo "-L\${PREFIX}/lib -lSDL2")"
 # Build modify tools for host first so data/jumpbump.dat can be generated
-make -C modify CC=gcc CFLAGS="-O2 -Wall" LDFLAGS=""
-make -C data
+make -C modify TARGET_ARCH="" CC=gcc CFLAGS="-O2 -Wall" LDFLAGS=""
+make -C data TARGET_ARCH=""
+# Clean host modify objects/binaries so NDK rebuilds them for target
+make -C modify clean TARGET_ARCH=""
+rm -f gobpack jnbpack jnbunpack
 make -j4 \\
+  TARGET_ARCH="" \\
   SYSINSTALL=1 \\
   PREFIX="\${PREFIX}" \\
   GAMEDATADIR="\${PREFIX}/share/games" \\
   CC="\${CC_BIN}" \\
   SDL_CFLAGS="\${SDL_CFLAGS}" \\
   SDL_LIBS="\${SDL_LIBS}" \\
-  CFLAGS="-Wall -O2 -ffast-math -funroll-loops -fno-common -Dstricmp=strcasecmp -Dstrnicmp=strncasecmp -DNDEBUG -DUSE_SDL -DUSE_NET -DZLIB_SUPPORT -DBZLIB_SUPPORT -DGAMEDATADIR=\\"\${PREFIX}/share/games\\" \${SDL_CFLAGS} -I." \\
+  CFLAGS="-Wall -O2 -ffast-math -funroll-loops -fno-common -Dstricmp=strcasecmp -Dstrnicmp=strncasecmp -DNDEBUG -DUSE_SDL -DUSE_NET -DZLIB_SUPPORT -DBZLIB_SUPPORT -DGAMEDATADIR=\\\\\\"\${PREFIX}/share/games\\\\\\" \${SDL_CFLAGS} -I." \\
   LDFLAGS="-L\${PREFIX}/lib \${LDFLAGS:-}"
 `,
     install: `make install \\
+  TARGET_ARCH="" \\
   SYSINSTALL=1 \\
   DESTDIR="\${DESTDIR}" \\
   PREFIX="\${PREFIX}" \\
-  GAMEDATADIR="\${PREFIX}/share/games"
+  GAMEDATADIR="\${PREFIX}/share/games" || exit $?
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   for bin in jumpnbump gobpack jnbpack jnbunpack; do
     termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/\${bin}" 2>/dev/null || true
   done
 fi
 `,
-    test: `BIN_PATH=""
-if [ -n "\${DESTDIR}" ] && [ -x "\${DESTDIR}\${PREFIX}/bin/jumpnbump" ]; then
-  BIN_PATH="\${DESTDIR}\${PREFIX}/bin/jumpnbump"
-elif [ -x "\${PREFIX}/bin/jumpnbump" ]; then
-  BIN_PATH="\${PREFIX}/bin/jumpnbump"
-fi
-if [ -z "$BIN_PATH" ]; then
-  echo "Error: jumpnbump executable not found in staged package or PREFIX" >&2
-  exit 1
-fi
-ELF_HDR="$(env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH")"
-echo "$ELF_HDR"
-ELF_MACHINE="$(printf '%s\\n' "$ELF_HDR" | awk -F: '/Machine:/ {gsub(/^[ \\t]+|[ \\t]+$/, "", $2); print $2; exit}')"
-HOST_ARCH="$(uname -m)"
-if { [ "$HOST_ARCH" = "x86_64" ] && printf '%s' "$ELF_MACHINE" | grep -qi "X86-64"; } || \\
-   { { [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; } && printf '%s' "$ELF_MACHINE" | grep -qi "AArch64"; }; then
-  env -u LD_LIBRARY_PATH "$BIN_PATH" -h >/dev/null 2>&1 || true
-fi
-`,
+    test: elfTest('jumpnbump'),
   },
 });
