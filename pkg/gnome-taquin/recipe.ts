@@ -26,6 +26,10 @@ export default defineRecipe({
   },
   phases: {
     prepare: `command -v valac >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -yq --no-install-recommends valac)
+for f in src/*.vala; do
+  [ -f "$f" ] || continue
+  perl -i -0777 -pe 's/(\\[GtkChild\\]\\s+(?:private|protected|public|internal)\\s+)(?!unowned\\b)/\\1unowned /g; s/(\\[GtkChild\\]\\s+)(?!(?:private|protected|public|internal|unowned)\\b)/\\1unowned /g' "$f"
+done
 `,
     configure: `export SCCACHE_DISABLE=1
 export XDG_DATA_DIRS="\${PREFIX}/share:\${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"

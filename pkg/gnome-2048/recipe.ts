@@ -29,7 +29,10 @@ export default defineRecipe({
 `,
     configure: `export SCCACHE_DISABLE=1
 export XDG_DATA_DIRS="\${PREFIX}/share:\${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-mkdir -p "\${PREFIX}/bin"
+mkdir -p "\${PREFIX}/bin" "\${PREFIX}/lib"
+if [ ! -f "\${PREFIX}/lib/libintl.so" ] && [ ! -f "\${PREFIX}/lib/libintl.a" ]; then
+  printf 'INPUT(-lbionic_compat)\n' > "\${PREFIX}/lib/libintl.a"
+fi
 mkdir -p "\${PREFIX}/host-bin"
 if command -v glib-compile-resources >/dev/null 2>&1; then
   ln -sf "$(command -v glib-compile-resources)" "\${PREFIX}/host-bin/glib-compile-resources"
