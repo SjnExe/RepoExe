@@ -91,7 +91,7 @@ Components: gui main
     const prev = process.env.REPOEXE_APT_URL;
     delete process.env.REPOEXE_APT_URL;
     try {
-      expect(resolveAptBaseUrl('SjnExe/RepoExe')).toBe('https://sjnexe.github.io/RepoExe/apt');
+      expect(resolveAptBaseUrl('OrgExe/RepoExe')).toBe('https://orgexe.github.io/RepoExe/apt');
     } finally {
       if (prev !== undefined) {
         process.env.REPOEXE_APT_URL = prev;

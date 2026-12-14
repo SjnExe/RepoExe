@@ -160,7 +160,7 @@ export function findBrokenSonames(neededSonames: string[], providedSonames: Set<
 }
 
 async function fetchReleaseAbiMetadata(pkgName: string): Promise<ReleaseAbiMetadata | null> {
-  const repoSlug = process.env.GITHUB_REPOSITORY || `${process.env.REPO_OWNER || 'SjnExe'}/RepoExe`;
+  const repoSlug = process.env.GITHUB_REPOSITORY || `${process.env.REPO_OWNER || 'OrgExe'}/RepoExe`;
   const url = `https://api.github.com/repos/${repoSlug}/releases/tags/${pkgName}`;
   try {
     const resp = await fetch(url, {

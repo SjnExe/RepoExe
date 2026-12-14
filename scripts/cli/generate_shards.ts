@@ -515,7 +515,7 @@ export async function getMissingReleasePackages(
   timingsOut?: Map<string, Record<string, number>>,
 ): Promise<string[]> {
   const slug =
-    repoSlug || process.env.GITHUB_REPOSITORY || `${process.env.REPO_OWNER || 'SjnExe'}/RepoExe`;
+    repoSlug || process.env.GITHUB_REPOSITORY || `${process.env.REPO_OWNER || 'OrgExe'}/RepoExe`;
   const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
   const headers: Record<string, string> = { 'User-Agent': 'RepoExe-Matrix-Generator' };
   if (token) {

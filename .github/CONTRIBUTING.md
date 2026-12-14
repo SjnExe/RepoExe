@@ -41,7 +41,7 @@ RepoExe is a modular, high-performance package repository and build orchestratio
 
 Before reporting a bug:
 
-1. Search existing [GitHub Issues](https://github.com/SjnExe/RepoExe/issues) to avoid duplicates.
+1. Search existing [GitHub Issues](https://github.com/OrgExe/RepoExe/issues) to avoid duplicates.
 2. Verify if the issue reproduces on the latest package release.
 3. Include your device architecture (`uname -m`), Termux version, and complete terminal error outputs.
 
@@ -90,7 +90,7 @@ RepoExe orchestrates builds and tests exclusively with **Bun** and TypeScript.
 
 ```bash
 # Clone the repository
-git clone https://github.com/SjnExe/RepoExe.git
+git clone https://github.com/OrgExe/RepoExe.git
 cd RepoExe
 
 # Install dependencies (strictly locked)
