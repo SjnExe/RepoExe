@@ -33,6 +33,17 @@ export default defineRecipe({
   phases: {
     configure: `set -e
 export SCCACHE_DISABLE=1
+mkdir -p build-host
+/usr/bin/g++ -std=c++17 -O2 -fPIC \\
+  -I"\${PREFIX}/opt/qt6/cross/include/qt6" \\
+  -I"\${PREFIX}/opt/qt6/cross/include/qt6/QtCore" \\
+  tools/wordlist.cpp -o build-host/wordlist \\
+  -L"\${PREFIX}/opt/qt6/cross/lib" -Wl,-rpath,"\${PREFIX}/opt/qt6/cross/lib" -lQt6Core
+sed -i '/^add_subdirectory(tools)/d' CMakeLists.txt
+sed -i \\
+  -e "s|\\\$<SHELL_PATH:\\\$<TARGET_FILE:wordlist>>|$(pwd)/build-host/wordlist|g" \\
+  CMakeLists.txt
+grep -q "build-host/wordlist" CMakeLists.txt
 NDK_BIN="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 case "\${TARGET_ARCH:-aarch64}" in
   aarch64|arm64) TRIPLE="aarch64-linux-android24"; CMAKE_PROC="aarch64" ;;
