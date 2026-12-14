@@ -124,7 +124,7 @@ export function generatePackagesJson(
                 arch,
                 size,
                 size_formatted: formatBytes(size),
-                download_url: `https://github.com/SjnExe/RepoExe/releases/download/${recipe.name}/${filename}`,
+                download_url: `https://github.com/OrgExe/RepoExe/releases/download/${recipe.name}/${filename}`,
                 download_count: 0,
               });
             }
@@ -145,7 +145,7 @@ export function generatePackagesJson(
                 arch: debArch,
                 size: 0,
                 size_formatted: 'Release Asset',
-                download_url: `https://github.com/SjnExe/RepoExe/releases/download/${recipe.name}/${defaultName}`,
+                download_url: `https://github.com/OrgExe/RepoExe/releases/download/${recipe.name}/${defaultName}`,
                 download_count: 0,
               });
             }
@@ -167,7 +167,7 @@ export function generatePackagesJson(
                 : recipe.arch || 'aarch64',
             arches: recipe.arches || [recipe.arch || 'aarch64'],
             license: recipe.license || 'MIT',
-            homepage: recipe.homepage || 'https://github.com/SjnExe/RepoExe',
+            homepage: recipe.homepage || 'https://github.com/OrgExe/RepoExe',
             maintainer: recipe.maintainer || '@SjnExe',
             uploaders,
             component: recipe.component || 'main',
