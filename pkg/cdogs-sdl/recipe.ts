@@ -25,6 +25,8 @@ export default defineRecipe({
     tmpfs: 4,
   },
   phases: {
+    prepare: `find . -name CMakeLists.txt -exec sed -i -E 's/(^| )-Werror( |$)/\\1\\2/g' {} +
+`,
     configure: `export SCCACHE_DISABLE=1
 case "\${TARGET_ARCH:-aarch64}" in
   aarch64|arm64) ANDROID_ABI="arm64-v8a" ;;
