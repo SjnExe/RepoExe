@@ -90,7 +90,43 @@ export interface RecipeDefinition {
 }
 
 export function defineRecipe(definition: RecipeDefinition): RecipeDefinition {
-  return definition;
+  return {
+    component: 'main',
+    priority: 'optional',
+    formats: ['apt'],
+    resources: { zram: 0, swap: 0, tmpfs: 1 },
+    ...(definition.arch === undefined && definition.arches === undefined
+      ? { arch: ['aarch64', 'arm', 'x86_64', 'i686'] }
+      : {}),
+    ...definition,
+  };
+}
+
+/** Generates a standard ELF architecture verification test script for a packaged binary. */
+export function elfTest(binary: string, extraCheck = ''): string {
+  const extra = extraCheck ? `\n${extraCheck}` : '';
+  return `BIN_PATH="$(command -v ${binary} 2>/dev/null || true)"
+if [ -z "$BIN_PATH" ] && [ -n "\${DESTDIR}" ] && [ -x "\${DESTDIR}\${PREFIX}/bin/${binary}" ]; then
+  BIN_PATH="\${DESTDIR}\${PREFIX}/bin/${binary}"
+elif [ -z "$BIN_PATH" ] && [ -x "\${PREFIX}/bin/${binary}" ]; then
+  BIN_PATH="\${PREFIX}/bin/${binary}"
+fi
+if [ -z "$BIN_PATH" ]; then
+  echo "Error: ${binary} executable not found" >&2
+  exit 1
+fi
+env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH"
+HOST_ARCH="$(uname -m)"
+ELF_MACHINE="$(env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH" | awk -F: '/Machine:/ {print $2}')"
+if { [ "$HOST_ARCH" = "x86_64" ] && echo "$ELF_MACHINE" | grep -qi "X86-64"; } || \\
+   { [ "$HOST_ARCH" = "aarch64" ] && echo "$ELF_MACHINE" | grep -qi "AArch64"; } || \\
+   { [ "$HOST_ARCH" = "armv7l" ] && echo "$ELF_MACHINE" | grep -qi "ARM"; } || \\
+   { [ "$HOST_ARCH" = "i686" ] && echo "$ELF_MACHINE" | grep -qi "80386"; }; then
+  true
+else
+  echo "Error: ELF machine ($ELF_MACHINE) does not match host ($HOST_ARCH)" >&2
+  exit 1
+fi${extra}`;
 }
 
 export interface PackageRecipe {
