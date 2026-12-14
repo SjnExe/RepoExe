@@ -30,6 +30,7 @@ case "\${ARCH_SEL}" in
   i686) CLANG_PREFIX="i686-linux-android24" ;;
 esac
 CC="\${NDK_BIN}/\${CLANG_PREFIX}-clang"
+mkdir -p .o
 make -f makefile -j4 \\
   CC="\${CC}" \\
   CFLAGS="\${CFLAGS} -O2 -DGNUFUN" \\
