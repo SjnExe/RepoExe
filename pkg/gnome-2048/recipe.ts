@@ -92,9 +92,17 @@ export GETTEXT_DIR="\${PREFIX}"
 export RUSTFLAGS="-L \${PREFIX}/lib -L \${TMPDIR:-/tmp} -l bionic_compat -C link-arg=-Wl,-rpath=\${PREFIX}/lib -C link-arg=-Wl,-rpath-link=\${PREFIX}/lib \${RUSTFLAGS:-}"
 ninja -C build -j4
 `,
-    install: `DESTDIR="\${DESTDIR}" ninja -C build install
+    install: `DESTDIR="\${DESTDIR}" meson install -C build --no-rebuild
 rm -rf "\${PREFIX}/host-bin"
 rm -f "\${PREFIX}/bin/glib-compile-resources" "\${DESTDIR}\${PREFIX}/bin/glib-compile-resources"
+if [ ! -x "\${DESTDIR}\${PREFIX}/bin/gnome-2048" ] && [ -x "build/src/gnome-2048" ]; then
+  mkdir -p "\${DESTDIR}\${PREFIX}/bin"
+  cp -f "build/src/gnome-2048" "\${DESTDIR}\${PREFIX}/bin/gnome-2048"
+fi
+if [ ! -x "\${DESTDIR}\${PREFIX}/bin/gnome-2048" ]; then
+  echo "Error: gnome-2048 binary missing from \${DESTDIR}\${PREFIX}/bin/gnome-2048" >&2
+  exit 1
+fi
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/gnome-2048" 2>/dev/null || true
 fi

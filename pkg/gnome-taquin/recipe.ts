@@ -30,6 +30,9 @@ for f in src/*.vala; do
   [ -f "$f" ] || continue
   perl -i -0777 -pe 's/(\\[GtkChild\\]\\s+(?:private|protected|public|internal)\\s+)(?!unowned\\b)/\\1unowned /g; s/(\\[GtkChild\\]\\s+)(?!(?:private|protected|public|internal|unowned)\\b)/\\1unowned /g' "$f"
 done
+if [ -f src/overlayed-list.vala ]; then
+  sed -i -E 's/\\bref (Box edit_mode_box|ListBox main_list_box|edit_mode_box|main_list_box)\\b/\\1/g' src/overlayed-list.vala
+fi
 `,
     configure: `export SCCACHE_DISABLE=1
 export XDG_DATA_DIRS="\${PREFIX}/share:\${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
