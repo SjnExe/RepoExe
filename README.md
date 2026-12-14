@@ -7,7 +7,7 @@ A high-performance Termux package repository distributing custom tools and stand
 To install the RepoExe repository on your Termux device, run:
 
 ```bash
-curl -sL https://sjnexe.github.io/RepoExe/install | sh
+curl -sL https://orgexe.github.io/RepoExe/install | sh
 ```
 
 This script configures the RepoExe Deb822 repository (`repoexe.sources`) with an inlined PGP signing key.
@@ -34,7 +34,7 @@ If you discover a security vulnerability within RepoExe, please refer to our Sec
 Install or re-sync the repository integration:
 
 ```bash
-curl -sL https://sjnexe.github.io/RepoExe/install | sh
+curl -sL https://orgexe.github.io/RepoExe/install | sh
 ```
 
 Install the CLI package:

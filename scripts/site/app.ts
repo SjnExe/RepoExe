@@ -41,8 +41,8 @@ export interface PackageItem {
 
 export type SortMode = 'name' | 'downloads';
 
-const REPO_GITHUB_URL = 'https://github.com/SjnExe/RepoExe';
-const DEFAULT_INSTALL_CMD = 'curl -sL https://sjnexe.github.io/RepoExe/install | sh';
+const REPO_GITHUB_URL = 'https://github.com/OrgExe/RepoExe';
+const DEFAULT_INSTALL_CMD = 'curl -sL https://orgexe.github.io/RepoExe/install | sh';
 
 let packagesData: PackageItem[] = [];
 let packageByLowerName = new Map<string, PackageItem>();

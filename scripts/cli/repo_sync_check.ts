@@ -28,7 +28,7 @@ export function resolveAptBaseUrl(repository = process.env.GITHUB_REPOSITORY || 
     const [owner, repo] = parts;
     return `https://${owner.toLowerCase()}.github.io/${repo}/apt`;
   }
-  return 'https://sjnexe.github.io/RepoExe/apt';
+  return 'https://orgexe.github.io/RepoExe/apt';
 }
 
 /** Parses the `Components:` header from an APT `Release` file. */

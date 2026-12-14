@@ -94,7 +94,7 @@ export async function checkExistingReleaseHash(
   if (!targetHash) {
     return false;
   }
-  const repoSlug = process.env.GITHUB_REPOSITORY || `${process.env.REPO_OWNER || 'SjnExe'}/RepoExe`;
+  const repoSlug = process.env.GITHUB_REPOSITORY || `${process.env.REPO_OWNER || 'OrgExe'}/RepoExe`;
   const apiUrl = `https://api.github.com/repos/${repoSlug}/releases/tags/${pkgName}`;
 
   try {
@@ -3072,7 +3072,7 @@ export async function fetchSingleDep(
 
     // 2. RepoExe GitHub releases
     const repoSlug =
-      process.env.GITHUB_REPOSITORY || `${process.env.REPO_OWNER || 'SjnExe'}/RepoExe`;
+      process.env.GITHUB_REPOSITORY || `${process.env.REPO_OWNER || 'OrgExe'}/RepoExe`;
     const releaseOwner =
       subpackageMap && subpackageMap[pkgName]
         ? subpackageMap[pkgName]

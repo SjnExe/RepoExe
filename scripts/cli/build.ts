@@ -988,7 +988,7 @@ async function hasUsablePublishedOrLocalArtifact(
       }
     }
   }
-  const repoSlug = process.env.GITHUB_REPOSITORY || `${process.env.REPO_OWNER || 'SjnExe'}/RepoExe`;
+  const repoSlug = process.env.GITHUB_REPOSITORY || `${process.env.REPO_OWNER || 'OrgExe'}/RepoExe`;
   const releaseTag = ownerPkg || pkgName;
   const apiUrl = `https://api.github.com/repos/${repoSlug}/releases/tags/${releaseTag}`;
   try {
@@ -1478,7 +1478,7 @@ export function executeTest(
     process.env.REPOEXE_TEST_BACKEND !== 'native' && existsSync('/var/run/docker.sock');
 
   if (hasDockerSocket) {
-    const owner = (process.env.REPO_OWNER || 'sjnexe').toLowerCase();
+    const owner = (process.env.REPO_OWNER || 'orgexe').toLowerCase();
     const escapedCmd = testCmd.replace(/'/g, "'\\''");
 
     const testArch = resolveTestArch(rawArch, explicitBuildArch);

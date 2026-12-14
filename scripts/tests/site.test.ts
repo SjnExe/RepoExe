@@ -24,7 +24,7 @@ describe('site frontend helpers', () => {
   });
 
   test('isSafeHttpUrl allows http/https and rejects javascript/data', () => {
-    expect(isSafeHttpUrl('https://github.com/SjnExe/RepoExe')).toBe(true);
+    expect(isSafeHttpUrl('https://github.com/OrgExe/RepoExe')).toBe(true);
     expect(isSafeHttpUrl('http://example.com')).toBe(true);
     expect(isSafeHttpUrl('javascript:alert(1)')).toBe(false);
     expect(isSafeHttpUrl('data:text/html,<script>')).toBe(false);
@@ -43,7 +43,7 @@ describe('site frontend helpers', () => {
     expect(
       buildFallbackAssetUrl({ name: 'g++', version: '1.0', revision: 1, epoch: 2 }, 'aarch64'),
     ).toBe(
-      'https://github.com/SjnExe/RepoExe/releases/download/g%2B%2B/g%2B%2B_2_1.0-1_aarch64.deb',
+      'https://github.com/OrgExe/RepoExe/releases/download/g%2B%2B/g%2B%2B_2_1.0-1_aarch64.deb',
     );
   });
 
