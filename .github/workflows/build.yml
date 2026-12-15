@@ -54,6 +54,7 @@ jobs:
       skip_build: ${{ steps.matrix.outputs.skip_build }}
       skip_upload_test: ${{ steps.matrix.outputs.skip_upload_test }}
       should_publish: ${{ steps.decision.outputs.should_publish }}
+      docker_changed: ${{ steps.decision.outputs.docker_changed }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
@@ -84,11 +85,35 @@ jobs:
 
       - name: Determine Publish Decision
         id: decision
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.event.after }}
         run: |
           if { [ "${{ github.ref }}" = "refs/heads/main" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; } && [ "${{ inputs.publish }}" != "false" ]; then
             echo "should_publish=true" >> "$GITHUB_OUTPUT"
           else
             echo "should_publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          DIFF_RANGE=""
+          if [ "${EVENT_NAME}" = "pull_request" ] && [ -n "${BASE_REF}" ]; then
+            DIFF_RANGE="origin/${BASE_REF}...HEAD"
+          elif [ -n "${BEFORE_SHA}" ] && [ "${BEFORE_SHA}" != "0000000000000000000000000000000000000000" ]; then
+            DIFF_RANGE="${BEFORE_SHA}...${AFTER_SHA:-HEAD}"
+          else
+            DIFF_RANGE="HEAD~1...HEAD"
+          fi
+
+          if CHANGED_FILES="$(git diff --name-only "${DIFF_RANGE}" 2>/dev/null)"; then
+            if printf '%s\n' "${CHANGED_FILES}" | grep -qE '^scripts/docker/|docker-bake\.hcl|\.github/workflows/docker\.yml'; then
+              echo "docker_changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "docker_changed=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "docker_changed=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Generate Matrix Shards
@@ -329,9 +354,11 @@ jobs:
           sudo chmod -R 777 .sccache .gocache .gomodcache .cargoregistry .cargogit .cache 2>/dev/null || true
 
       - name: Set up QEMU User Emulation
+        if: matrix.arch != 'x86_64' && matrix.arch != 'i686'
         uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
+        if: needs.generate-matrix.outputs.docker_changed == 'true'
         uses: docker/setup-buildx-action@v4
 
       - name: Log in to GitHub Container Registry
@@ -343,40 +370,26 @@ jobs:
 
       - name: Ensure Builder & Tester Images
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          BEFORE_SHA: ${{ github.event.before }}
-          AFTER_SHA: ${{ github.event.after }}
-          BASE_REF: ${{ github.base_ref }}
+          DOCKER_CHANGED: ${{ needs.generate-matrix.outputs.docker_changed }}
         run: |
           set -o pipefail
           OWNER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
           BUILDER_IMAGE="ghcr.io/${OWNER}/repoexe-builder:latest"
           TESTER_IMAGE="ghcr.io/${OWNER}/repoexe-tester:latest"
 
-          DIFF_RANGE=""
-          if [ "${EVENT_NAME}" = "pull_request" ] && [ -n "${BASE_REF}" ]; then
-            DIFF_RANGE="origin/${BASE_REF}...HEAD"
-          elif [ -n "${BEFORE_SHA}" ] && [ "${BEFORE_SHA}" != "0000000000000000000000000000000000000000" ]; then
-            DIFF_RANGE="${BEFORE_SHA}...${AFTER_SHA:-HEAD}"
+          if [ "$DOCKER_CHANGED" = "true" ]; then
+            echo "🔨 Building builder & tester images locally with buildx bake..."
+            REPO_OWNER="${OWNER}" docker buildx bake --load --set '*.cache-to=' builder tester
           else
-            DIFF_RANGE="HEAD~1...HEAD"
-          fi
+            (
+              docker pull -q "$TESTER_IMAGE" >/tmp/tester_pull.log 2>&1 || true
+            ) </dev/null >/dev/null 2>&1 &
+            echo $! > /tmp/tester_pull.pid
 
-          DOCKER_CHANGED=false
-          if ! CHANGED_FILES="$(git diff --name-only "${DIFF_RANGE}")"; then
-            DOCKER_CHANGED=true
-          elif printf '%s\n' "${CHANGED_FILES}" | grep -qE '^scripts/docker/|docker-bake\.hcl|\.github/workflows/docker\.yml'; then
-            DOCKER_CHANGED=true
-          fi
-
-          if [ "$DOCKER_CHANGED" = "true" ] || ! docker pull "$BUILDER_IMAGE"; then
-            echo "🔨 Building builder image locally with buildx bake..."
-            REPO_OWNER="${OWNER}" docker buildx bake --load --set '*.cache-to=' builder
-          fi
-
-          if [ "$DOCKER_CHANGED" = "true" ] || ! docker pull "$TESTER_IMAGE"; then
-            echo "🔨 Building tester image locally with buildx bake..."
-            REPO_OWNER="${OWNER}" docker buildx bake --load --set '*.cache-to=' tester
+            if ! docker pull -q "$BUILDER_IMAGE"; then
+              echo "🔨 Pull failed; building builder image locally with buildx bake..."
+              REPO_OWNER="${OWNER}" docker buildx bake --load --set '*.cache-to=' builder
+            fi
           fi
 
       - name: Compile Package Payload
@@ -412,7 +425,7 @@ jobs:
               --env REPOEXE_DEB_CACHE="/home/builder/RepoExe/.termux_deb_cache" \
               --env GITHUB_WORKSPACE="${{ github.workspace }}" \
               --env SCCACHE_DIR="/home/builder/.cache/sccache" \
-              --env SCCACHE_CACHE_SIZE="1G" \
+              --env SCCACHE_CACHE_SIZE="500M" \
               --env GOCACHE="/home/builder/.cache/go-build" \
               --env GOMODCACHE="/home/builder/go/pkg/mod" \
               --volume "${{ github.workspace }}/.sccache:/home/builder/.cache/sccache" \
@@ -492,6 +505,18 @@ jobs:
         run: |
           set -o pipefail
           OWNER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          TESTER_IMAGE="ghcr.io/${OWNER}/repoexe-tester:latest"
+          if [ -f /tmp/tester_pull.pid ]; then
+            TPID="$(cat /tmp/tester_pull.pid)"
+            while kill -0 "$TPID" 2>/dev/null; do
+              sleep 1
+            done
+          fi
+          if ! docker image inspect "$TESTER_IMAGE" >/dev/null 2>&1; then
+            if ! docker pull -q "$TESTER_IMAGE"; then
+              REPO_OWNER="${OWNER}" docker buildx bake --load --set '*.cache-to=' tester
+            fi
+          fi
           sudo chmod 666 /var/run/docker.sock 2>/dev/null || true
 
           read -r -a PKG_LIST <<< "${PKG_NAMES}"
