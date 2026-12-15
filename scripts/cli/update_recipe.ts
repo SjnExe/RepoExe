@@ -245,11 +245,57 @@ function matchPropertyKey(str: string, pos: number, key: string): number {
   return -1;
 }
 
+export interface UpdateRecipeOptions {
+  ref?: string;
+  source?: string;
+  sha256?: string;
+}
+
+function matchQuotedStringProperty(
+  str: string,
+  pos: number,
+  key: string,
+): { start: number; end: number; value: string } | null {
+  const keyEnd = matchPropertyKey(str, pos, key);
+  if (keyEnd === -1) {
+    return null;
+  }
+  const colonPos = skipWhitespaceAndComments(str, keyEnd);
+  if (colonPos >= str.length || str[colonPos] !== ':') {
+    return null;
+  }
+  const valPos = skipWhitespaceAndComments(str, colonPos + 1);
+  if (valPos >= str.length || (str[valPos] !== "'" && str[valPos] !== '"')) {
+    return null;
+  }
+  const quote = str[valPos];
+  let endVal = valPos + 1;
+  while (endVal < str.length && str[endVal] !== quote) {
+    if (str[endVal] === '\\') {
+      endVal++;
+    }
+    endVal++;
+  }
+  if (endVal >= str.length || str[endVal] !== quote) {
+    return null;
+  }
+  return { start: valPos + 1, end: endVal, value: str.slice(valPos + 1, endVal) };
+}
+
+function replaceSourceRef(sourceVal: string, ref: string): string {
+  const hashIdx = sourceVal.indexOf('#');
+  if (hashIdx !== -1) {
+    return `${sourceVal.slice(0, hashIdx + 1)}${ref}`;
+  }
+  return `${sourceVal}#${ref}`;
+}
+
 export function updateDirectObjectProperties(
   str: string,
   openBraceIdx: number,
   newVersion: string,
   targetName: string,
+  options: UpdateRecipeOptions = {},
 ): string {
   let count = 0;
   let inSingleQuote = false;
@@ -268,6 +314,8 @@ export function updateDirectObjectProperties(
 
   let versionEdit: EditRange | null = null;
   let revisionEdit: EditRange | null = null;
+  let sourceEdit: EditRange | null = null;
+  let sha256Edit: EditRange | null = null;
 
   for (let i = openBraceIdx; i < str.length; i++) {
     const char = str[i];
@@ -339,30 +387,37 @@ export function updateDirectObjectProperties(
     // Direct property matching when count === 1 and preceded by '{' or ','
     if (count === 1 && (lastSignificantToken === '{' || lastSignificantToken === ',')) {
       if (!versionEdit) {
-        const verKeyEnd = matchPropertyKey(str, i, 'version');
-        if (verKeyEnd !== -1) {
-          const colonPos = skipWhitespaceAndComments(str, verKeyEnd);
-          if (colonPos < str.length && str[colonPos] === ':') {
-            const valPos = skipWhitespaceAndComments(str, colonPos + 1);
-            if (valPos < str.length && (str[valPos] === "'" || str[valPos] === '"')) {
-              const quote = str[valPos];
-              let endVal = valPos + 1;
-              while (endVal < str.length && str[endVal] !== quote) {
-                if (str[endVal] === '\\') {
-                  endVal++;
-                }
-                endVal++;
-              }
-              if (endVal < str.length && str[endVal] === quote) {
-                const start = valPos + 1;
-                const end = endVal;
-                versionEdit = { start, end, replacement: newVersion };
-                lastSignificantToken = ':';
-                i = endVal;
-                continue;
-              }
-            }
+        const verProp = matchQuotedStringProperty(str, i, 'version');
+        if (verProp) {
+          versionEdit = { start: verProp.start, end: verProp.end, replacement: newVersion };
+          lastSignificantToken = ':';
+          i = verProp.end;
+          continue;
+        }
+      }
+
+      if (!sourceEdit && (options.source || options.ref)) {
+        const srcProp = matchQuotedStringProperty(str, i, 'source');
+        if (srcProp) {
+          const nextSource = options.source
+            ? options.source
+            : replaceSourceRef(srcProp.value, options.ref!);
+          if (nextSource !== srcProp.value) {
+            sourceEdit = { start: srcProp.start, end: srcProp.end, replacement: nextSource };
           }
+          lastSignificantToken = ':';
+          i = srcProp.end;
+          continue;
+        }
+      }
+
+      if (!sha256Edit && options.sha256) {
+        const shaProp = matchQuotedStringProperty(str, i, 'sha256');
+        if (shaProp) {
+          sha256Edit = { start: shaProp.start, end: shaProp.end, replacement: options.sha256 };
+          lastSignificantToken = ':';
+          i = shaProp.end;
+          continue;
         }
       }
 
@@ -436,6 +491,12 @@ export function updateDirectObjectProperties(
   const edits: EditRange[] = [versionEdit];
   if (revisionEdit) {
     edits.push(revisionEdit);
+  }
+  if (sourceEdit) {
+    edits.push(sourceEdit);
+  }
+  if (sha256Edit) {
+    edits.push(sha256Edit);
   }
   edits.sort((a: EditRange, b: EditRange): number => b.start - a.start);
 
@@ -680,16 +741,24 @@ export function bumpRecipeRevision(pkg: string): { oldRevision: number; newRevis
   return { oldRevision, newRevision };
 }
 
-export function updateRecipeContent(content: string, newVersion: string): string {
+export function updateRecipeContent(
+  content: string,
+  newVersion: string,
+  options: UpdateRecipeOptions = {},
+): string {
   const recipeRootBraceIdx = findExportedRecipeRoot(content);
   if (recipeRootBraceIdx === -1) {
     throw new Error(`Failed to find recipe root object.`);
   }
 
-  return updateDirectObjectProperties(content, recipeRootBraceIdx, newVersion, 'recipe');
+  return updateDirectObjectProperties(content, recipeRootBraceIdx, newVersion, 'recipe', options);
 }
 
-export function updateRecipe(pkg: string, newVersion: string): void {
+export async function updateRecipe(
+  pkg: string,
+  newVersion: string,
+  options: UpdateRecipeOptions = {},
+): Promise<void> {
   const recipePath = resolve('pkg', pkg, 'recipe.ts');
   if (!existsSync(recipePath)) {
     console.error(`Error: Recipe at ${recipePath} does not exist.`);
@@ -697,7 +766,7 @@ export function updateRecipe(pkg: string, newVersion: string): void {
   }
 
   const raw = readFileSync(recipePath, 'utf-8');
-  const updated = updateRecipeContent(raw, newVersion);
+  const updated = updateRecipeContent(raw, newVersion, options);
   writeFileSync(recipePath, updated, 'utf-8');
 
   console.log(`✓ Successfully updated ${pkg} to ${newVersion}`);
@@ -707,10 +776,32 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args.length === 2 && args[0] === '--revbump') {
     bumpRecipeRevision(args[1]);
-  } else if (args.length === 2) {
-    updateRecipe(args[0], args[1]);
+  } else if (args.length >= 2) {
+    const positional: string[] = [];
+    const options: UpdateRecipeOptions = {};
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (arg === '--ref' && i + 1 < args.length) {
+        options.ref = args[++i];
+      } else if (arg === '--source' && i + 1 < args.length) {
+        options.source = args[++i];
+      } else if (arg === '--sha256' && i + 1 < args.length) {
+        options.sha256 = args[++i];
+      } else if (!arg.startsWith('--')) {
+        positional.push(arg);
+      }
+    }
+    if (positional.length !== 2) {
+      console.error(
+        'Usage: bun run scripts/cli/update_recipe.ts [--revbump] <pkg> [<new_version>] [--ref <ref>] [--source <url>] [--sha256 <hash>]',
+      );
+      process.exit(1);
+    }
+    await updateRecipe(positional[0], positional[1], options);
   } else {
-    console.error('Usage: bun run scripts/cli/update_recipe.ts [--revbump] <pkg> [<new_version>]');
+    console.error(
+      'Usage: bun run scripts/cli/update_recipe.ts [--revbump] <pkg> [<new_version>] [--ref <ref>] [--source <url>] [--sha256 <hash>]',
+    );
     process.exit(1);
   }
 }

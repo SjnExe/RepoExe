@@ -7,6 +7,7 @@ import type {
   RecipeDefinition,
   ResourceConfig,
   SubpackageDefinition,
+  VersionScheme,
 } from './types.ts';
 
 function resolvePhaseScripts(rawPhases: unknown, pkgDir?: string): Record<string, string> {
@@ -328,6 +329,13 @@ export function normalizeRecipe(rawData: RecipeDefinition, pkgDir?: string): Pac
     cache: Boolean(rawData.cache ?? false),
     auto_update: Boolean(rawData.auto_update ?? false),
     update_strategy: rawData.update_strategy ? String(rawData.update_strategy) : null,
+    update_config:
+      rawData.update_config && typeof rawData.update_config === 'object'
+        ? rawData.update_config
+        : undefined,
+    version_scheme: rawData.version_scheme
+      ? (String(rawData.version_scheme) as VersionScheme)
+      : undefined,
     custom_update_cmd: rawData.custom_update_cmd ? String(rawData.custom_update_cmd) : null,
     patches: Array.isArray(rawData.patches) ? rawData.patches : [],
     cflags: rawData.cflags ? String(rawData.cflags) : null,

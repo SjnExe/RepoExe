@@ -7,6 +7,38 @@ export interface ResourceConfig {
 
 export type PackageInterface = 'cli' | 'gui' | 'tui' | 'both';
 
+export type UpdateStrategy =
+  | 'git_tag'
+  | 'github_release'
+  | 'github_tag'
+  | 'gitlab_release'
+  | 'gitlab_tag'
+  | 'npm'
+  | 'pypi'
+  | 'crates'
+  | 'repology'
+  | 'custom';
+
+export type VersionScheme =
+  'auto' | 'semver' | 'dpkg' | 'calver' | 'pep440' | 'numeric' | 'lexicographic';
+
+export interface UpdateConfig {
+  /** Upstream package/project identifier (npm, pypi, crates, repology, or owner/repo). */
+  package?: string;
+  /** Channel or dist-tag (e.g. 'latest', 'canary', 'next' for npm). */
+  tag?: string;
+  /** Custom API/page URL override (used by gitlab, repology, custom regex scraping, etc.). */
+  url?: string;
+  /** Regex pattern with capture group 1 (or full match) to extract version. */
+  regex?: string;
+  /** Include prereleases (alpha, beta, rc, dev, canary, etc.). */
+  prerelease?: boolean;
+  /** Versioning scheme for comparing versions. Defaults to 'auto'. */
+  version_scheme?: VersionScheme;
+  /** Update `#<ref>` fragment in `source` when upstream provides a commit/ref (e.g. npm gitHead). */
+  update_source_ref?: boolean;
+}
+
 export interface SubpackageDefinition {
   name?: string;
   description?: string;
@@ -76,7 +108,9 @@ export interface RecipeDefinition {
   heavy_build?: boolean;
   cache?: boolean;
   auto_update?: boolean;
-  update_strategy?: string | null;
+  update_strategy?: UpdateStrategy | string | null;
+  update_config?: UpdateConfig;
+  version_scheme?: VersionScheme;
   custom_update_cmd?: string | null;
   patches?: string[];
   cflags?: string | null;
@@ -178,6 +212,8 @@ export interface PackageRecipe {
   cache: boolean;
   auto_update: boolean;
   update_strategy: string | null;
+  update_config?: UpdateConfig;
+  version_scheme?: VersionScheme;
   custom_update_cmd: string | null;
   patches: string[];
   cflags: string | null;
