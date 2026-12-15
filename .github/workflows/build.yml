@@ -282,8 +282,16 @@ jobs:
       - name: Prepare Workspace Permissions
         run: |
           git config --global advice.detachedHead false
-          mkdir -p build output build_logs .sccache .gocache .gomodcache .cargoregistry .cargogit .cache
+          mkdir -p build output build_logs .sccache .gocache .gomodcache .cargoregistry .cargogit .cache .termux_deb_cache
           sudo chmod -R 777 .
+
+      - name: Restore Shared Termux Deb Cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .termux_deb_cache
+          key: termux-debs-${{ matrix.arch }}-${{ github.run_id }}
+          restore-keys: |
+            termux-debs-${{ matrix.arch }}-
 
       - name: Free Disk Space
         if: matrix.free_space || matrix.heavy
@@ -401,6 +409,7 @@ jobs:
               --workdir /home/builder/RepoExe \
               --env GH_TOKEN="${GH_TOKEN}" \
               --env REPO_OWNER="${OWNER}" \
+              --env REPOEXE_DEB_CACHE="/home/builder/RepoExe/.termux_deb_cache" \
               --env GITHUB_WORKSPACE="${{ github.workspace }}" \
               --env SCCACHE_DIR="/home/builder/.cache/sccache" \
               --env SCCACHE_CACHE_SIZE="1G" \
@@ -503,6 +512,7 @@ jobs:
               --workdir /home/builder/RepoExe \
               --env GH_TOKEN="${GH_TOKEN}" \
               --env REPO_OWNER="${OWNER}" \
+              --env REPOEXE_DEB_CACHE="/home/builder/RepoExe/.termux_deb_cache" \
               --env GITHUB_WORKSPACE="${{ github.workspace }}" \
               "ghcr.io/${OWNER}/repoexe-builder:latest" \
               bun scripts/cli/build.ts test "pkg/${p}" --arch "${TARGET_ARCH}" "${EXTRA_ARGS[@]}" 2>&1 | tee -a "${PKG_LOG}"; then
@@ -522,6 +532,13 @@ jobs:
           rm -rf .cache/zig/z /tmp/* 2>/dev/null || true
           find .cache -name "*.tar.gz" -delete 2>/dev/null || true
           sudo chmod -R 777 .sccache .gocache .gomodcache .cargoregistry .cargogit .cache 2>/dev/null || true
+
+      - name: Save Shared Termux Deb Cache
+        uses: actions/cache/save@v6
+        if: (github.ref == 'refs/heads/main' || github.event_name == 'push') && !cancelled()
+        with:
+          path: .termux_deb_cache
+          key: termux-debs-${{ matrix.arch }}-${{ github.run_id }}
 
       - name: Save Toolchain & Build Caches
         uses: actions/cache/save@v6
@@ -564,6 +581,14 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
+
+      - name: Restore Retained Release Deb Cache
+        uses: actions/cache@v6
+        with:
+          path: artifacts
+          key: site-artifacts-cache-${{ github.run_id }}
+          restore-keys: |
+            site-artifacts-cache-
 
       - name: Download Available Build Artifacts
         uses: actions/download-artifact@v8

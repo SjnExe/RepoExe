@@ -568,6 +568,31 @@ interface DepOwnershipEntry {
   hashes?: Record<string, string>;
 }
 
+export function getSharedTermuxDebCacheDir(): string | null {
+  const override = process.env.REPOEXE_DEB_CACHE?.trim();
+  if (override === '0' || override === 'false') {
+    return null;
+  }
+  return override || join(resolve('.'), '.cache', 'termux-debs');
+}
+
+function verifyFileSha256(filePath: string, expectedSha256: string): boolean {
+  try {
+    const actual = createHash('sha256').update(readFileSync(filePath)).digest('hex');
+    return actual.toLowerCase() === expectedSha256.trim().toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+function linkOrCopyFile(src: string, dst: string): void {
+  try {
+    linkSync(src, dst);
+  } catch {
+    copyFileSync(src, dst);
+  }
+}
+
 export function computeFileFingerprint(filePath: string): string | null {
   try {
     const st = lstatSync(filePath);
@@ -1282,9 +1307,14 @@ export function installDebsToPrefix(
         } catch {}
       }
       const batchPackages = new Map<string, DepOwnershipEntry>();
+      const batchRelations = new Map<string, DebControlRelations>();
       for (const debPath of uniqueDebs) {
         const pkgName = extractDebPackage(debPath) || basename(debPath).split('_')[0];
         const pkgVer = extractDebVersion(debPath);
+        const rels = extractDebRelations(debPath);
+        if (rels) {
+          batchRelations.set(pkgName, rels);
+        }
         const relFiles = extractDebToStagingDir(debPath, stagingPrefix);
         const existing = batchPackages.get(pkgName);
         if (existing) {
@@ -1292,6 +1322,54 @@ export function installDebsToPrefix(
           existing.version = pkgVer;
         } else {
           batchPackages.set(pkgName, { version: pkgVer, files: relFiles });
+        }
+      }
+
+      // Enforce Conflicts/Breaks within the installation batch
+      const relEntries = Array.from(batchRelations.values());
+      for (let i = 0; i < relEntries.length; i++) {
+        for (let j = i + 1; j < relEntries.length; j++) {
+          const a = relEntries[i];
+          const b = relEntries[j];
+          if (a.pkg === b.pkg) {
+            continue;
+          }
+          if (
+            doesRelationListMatchTarget(a.conflicts, b) ||
+            doesRelationListMatchTarget(a.breaks, b)
+          ) {
+            throw new Error(`Cannot install '${a.pkg}': conflicts/breaks with '${b.pkg}'.`);
+          }
+          if (
+            doesRelationListMatchTarget(b.conflicts, a) ||
+            doesRelationListMatchTarget(b.breaks, a)
+          ) {
+            throw new Error(`Cannot install '${b.pkg}': conflicts/breaks with '${a.pkg}'.`);
+          }
+        }
+      }
+
+      // Enforce dpkg-style file ownership uniqueness within the batch unless Replaces is declared
+      const fileOwnersInBatch = new Map<string, string>();
+      for (const [pkgName, entry] of batchPackages.entries()) {
+        const pkgRel = batchRelations.get(pkgName);
+        for (const rel of entry.files) {
+          const prevOwner = fileOwnersInBatch.get(rel);
+          if (prevOwner && prevOwner !== pkgName) {
+            const prevRel = batchRelations.get(prevOwner);
+            const pkgReplacesPrev = Boolean(
+              pkgRel && prevRel && doesRelationListMatchTarget(pkgRel.replaces, prevRel),
+            );
+            const prevReplacesPkg = Boolean(
+              pkgRel && prevRel && doesRelationListMatchTarget(prevRel.replaces, pkgRel),
+            );
+            if (!pkgReplacesPrev && !prevReplacesPkg) {
+              throw new Error(
+                `Cannot install '${pkgName}': file '${rel}' collides with '${prevOwner}' (no Replaces declared).`,
+              );
+            }
+          }
+          fileOwnersInBatch.set(rel, pkgName);
         }
       }
 
@@ -1366,6 +1444,7 @@ export function installDebsToPrefix(
       }
 
       const retainedOtherFiles = new Set<string>();
+      const retainedOtherOwners = new Map<string, string>();
       for (const [mPkg, mEntry] of Object.entries(manifest)) {
         if (
           !batchPackages.has(mPkg) &&
@@ -1373,6 +1452,29 @@ export function installDebsToPrefix(
         ) {
           for (const f of mEntry.files || []) {
             retainedOtherFiles.add(f);
+            retainedOtherOwners.set(f, mPkg);
+          }
+        }
+      }
+
+      for (const [pkgName, entry] of batchPackages.entries()) {
+        const pkgRel = batchRelations.get(pkgName);
+        for (const rel of entry.files) {
+          const retainedOwner = retainedOtherOwners.get(rel);
+          if (retainedOwner && retainedOwner !== pkgName) {
+            const ownerTarget = {
+              pkg: retainedOwner,
+              version: manifest[retainedOwner]?.version || '',
+              provides: [],
+            };
+            const replacesOwner = Boolean(
+              pkgRel && doesRelationListMatchTarget(pkgRel.replaces, ownerTarget),
+            );
+            if (!replacesOwner) {
+              throw new Error(
+                `Cannot install '${pkgName}': file '${rel}' collides with installed '${retainedOwner}' (no Replaces declared).`,
+              );
+            }
           }
         }
       }
@@ -1909,37 +2011,161 @@ function recordOrExtractDeb(
   }
 }
 
+export interface DebRelationTarget {
+  name: string;
+  versionConstraint?: VersionConstraint;
+}
+
+export interface DebControlRelations {
+  pkg: string;
+  version: string;
+  provides: Array<{ name: string; version?: string }>;
+  conflicts: DebRelationTarget[];
+  breaks: DebRelationTarget[];
+  replaces: DebRelationTarget[];
+}
+
+function extractControlField(control: string, fieldName: string): string | undefined {
+  const lines = control.split(/\r?\n/);
+  let inField = false;
+  const fieldLines: string[] = [];
+  const prefix = `${fieldName.toLowerCase()}:`;
+  for (const line of lines) {
+    if (!inField) {
+      if (line.toLowerCase().startsWith(prefix)) {
+        inField = true;
+        fieldLines.push(line.slice(prefix.length).trim());
+      }
+    } else if (/^[ \t]/.test(line)) {
+      fieldLines.push(line.trim());
+    } else {
+      break;
+    }
+  }
+  if (!inField) {
+    return undefined;
+  }
+  return fieldLines.join(' ').trim();
+}
+
+function parseDebRelationsList(raw?: string): DebRelationTarget[] {
+  if (!raw || !raw.trim()) {
+    return [];
+  }
+  const out: DebRelationTarget[] = [];
+  for (const clause of parseDependencyList(raw)) {
+    for (const tok of clause) {
+      const cleanName = tok.name.split(':')[0].trim();
+      if (cleanName) {
+        out.push({ name: cleanName, versionConstraint: tok.versionConstraint });
+      }
+    }
+  }
+  return out;
+}
+
+export function parseDebControlTextRelations(
+  control: string,
+  fallbackPkg: string = '',
+  fallbackVer: string = '',
+): DebControlRelations {
+  const pkg = (extractControlField(control, 'Package') || fallbackPkg).trim();
+  const version = (extractControlField(control, 'Version') || fallbackVer).trim();
+  const providesRaw = extractControlField(control, 'Provides');
+  const provides: Array<{ name: string; version?: string }> = [];
+  if (providesRaw) {
+    for (const tok of parseDebRelationsList(providesRaw)) {
+      provides.push({ name: tok.name, version: tok.versionConstraint?.version });
+    }
+  }
+  return {
+    pkg,
+    version,
+    provides,
+    conflicts: parseDebRelationsList(extractControlField(control, 'Conflicts')),
+    breaks: parseDebRelationsList(extractControlField(control, 'Breaks')),
+    replaces: parseDebRelationsList(extractControlField(control, 'Replaces')),
+  };
+}
+
+export function extractDebRelations(debPath: string): DebControlRelations | null {
+  try {
+    const res = spawnSync('dpkg-deb', ['-f', debPath], { encoding: 'utf-8' });
+    if (res.status === 0 && typeof res.stdout === 'string') {
+      return parseDebControlTextRelations(
+        res.stdout,
+        basename(debPath).split('_')[0],
+        parseFilenameDebVersion(debPath),
+      );
+    }
+  } catch {}
+  return null;
+}
+
+export function doesRelationListMatchTarget(
+  relations: DebRelationTarget[],
+  target: Pick<DebControlRelations, 'pkg' | 'version' | 'provides'>,
+): boolean {
+  for (const rel of relations) {
+    if (rel.name === target.pkg) {
+      if (!rel.versionConstraint) {
+        return true;
+      }
+      if (target.version && satisfiesVersionConstraint(target.version, rel.versionConstraint)) {
+        return true;
+      }
+    }
+    for (const prov of target.provides) {
+      if (rel.name === prov.name) {
+        if (!rel.versionConstraint) {
+          return true;
+        }
+        if (prov.version && satisfiesVersionConstraint(prov.version, rel.versionConstraint)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+export function findDependencyConflict(
+  candidateRel: DebControlRelations,
+  selectedDebs: Map<string, string>,
+): string | null {
+  const seenPaths = new Set<string>();
+  for (const debPath of selectedDebs.values()) {
+    if (!debPath || seenPaths.has(debPath) || !existsSync(debPath)) {
+      continue;
+    }
+    seenPaths.add(debPath);
+    const otherRel = extractDebRelations(debPath);
+    if (!otherRel || otherRel.pkg === candidateRel.pkg) {
+      continue;
+    }
+    if (doesRelationListMatchTarget(candidateRel.conflicts, otherRel)) {
+      return `'${candidateRel.pkg}' conflicts with '${otherRel.pkg}'`;
+    }
+    if (doesRelationListMatchTarget(candidateRel.breaks, otherRel)) {
+      return `'${candidateRel.pkg}' breaks '${otherRel.pkg}'`;
+    }
+    if (doesRelationListMatchTarget(otherRel.conflicts, candidateRel)) {
+      return `'${otherRel.pkg}' conflicts with '${candidateRel.pkg}'`;
+    }
+    if (doesRelationListMatchTarget(otherRel.breaks, candidateRel)) {
+      return `'${otherRel.pkg}' breaks '${candidateRel.pkg}'`;
+    }
+  }
+  return null;
+}
+
 function extractDebDepends(debPath: string): string | null {
   try {
     const res = spawnSync('dpkg-deb', ['-f', debPath], { encoding: 'utf-8' });
     if (res.status === 0 && typeof res.stdout === 'string') {
       const control = res.stdout;
-      const extractField = (fieldName: string): string | undefined => {
-        const lines = control.split(/\r?\n/);
-        let inField = false;
-        const fieldLines: string[] = [];
-        const prefix = `${fieldName.toLowerCase()}:`;
-        for (const line of lines) {
-          if (!inField) {
-            if (line.toLowerCase().startsWith(prefix)) {
-              inField = true;
-              fieldLines.push(line.slice(prefix.length).trim());
-            }
-          } else {
-            if (/^[ \t]/.test(line)) {
-              fieldLines.push(line.trim());
-            } else {
-              break;
-            }
-          }
-        }
-        if (!inField) {
-          return undefined;
-        }
-        return fieldLines.join(' ').trim();
-      };
-      const depVal = extractField('Depends');
-      const preDepVal = extractField('Pre-Depends');
+      const depVal = extractControlField(control, 'Depends');
+      const preDepVal = extractControlField(control, 'Pre-Depends');
       const parts: string[] = [];
       if (depVal) {
         parts.push(depVal);
@@ -3025,6 +3251,16 @@ export async function fetchSingleDep(
         );
         continue;
       }
+      const chosenRel = extractDebRelations(chosenDeb);
+      if (chosenRel) {
+        const conflictReason = findDependencyConflict(chosenRel, effectivePending);
+        if (conflictReason) {
+          console.warn(
+            `::warning:: Skipping local candidate ${basename(chosenDeb)}: ${conflictReason}`,
+          );
+          continue;
+        }
+      }
       console.log(`✓ Found local artifact for dependency '${pkgName}': ${basename(chosenDeb)}`);
       recordOrExtractDeb(pkgName, chosenDeb, prefixRoot, effectivePending);
       fetched.add(pkgName);
@@ -3170,6 +3406,18 @@ export async function fetchSingleDep(
           rollbackCandidate();
           continue;
         }
+        const assetRel = extractDebRelations(debPath);
+        if (assetRel) {
+          const conflictReason = findDependencyConflict(assetRel, effectivePending);
+          if (conflictReason) {
+            console.warn(
+              `::warning:: Skipping release candidate ${basename(debPath)}: ${conflictReason}`,
+            );
+            rmSync(debPath, { force: true });
+            rollbackCandidate();
+            continue;
+          }
+        }
         effectivePending.set(pkgName, debPath);
         fetched.add(pkgName);
         selectedVersions.set(pkgName, actualVer);
@@ -3303,25 +3551,60 @@ export async function fetchSingleDep(
           `${debFilename.replace(/\.deb$/, '')}_${attemptKey}.deb`,
         );
         termuxCandidateIdentityByPath.set(debDest, debUrl);
-        console.log(
-          `⚡ Fetching Termux upstream dependency '${pkgName}' [${repoArch}] from ${debUrl}...`,
-        );
-        try {
-          await downloadFile(debUrl, debDest);
-        } catch {
+        const expectedSha = typeof pkgInfo.SHA256 === 'string' ? pkgInfo.SHA256.trim() : '';
+        const sharedCacheDir = expectedSha ? getSharedTermuxDebCacheDir() : null;
+        const cachedDebPath =
+          sharedCacheDir && expectedSha
+            ? join(sharedCacheDir, `${expectedSha.toLowerCase().slice(0, 16)}_${debFilename}`)
+            : null;
+        let reusedFromCache = false;
+        if (
+          cachedDebPath &&
+          existsSync(cachedDebPath) &&
+          verifyFileSha256(cachedDebPath, expectedSha)
+        ) {
+          try {
+            linkOrCopyFile(cachedDebPath, debDest);
+            reusedFromCache = true;
+            console.log(
+              `⚡ Reusing cached Termux dependency '${pkgName}' [${repoArch}] (${debFilename})...`,
+            );
+          } catch {
+            rmSync(debDest, { force: true });
+          }
+        }
+        if (!reusedFromCache) {
+          console.log(
+            `⚡ Fetching Termux upstream dependency '${pkgName}' [${repoArch}] from ${debUrl}...`,
+          );
+          try {
+            await downloadFile(debUrl, debDest);
+          } catch {
+            if (candidateCanonical && addedResolving) {
+              resolving.delete(candidateCanonical);
+            }
+            continue;
+          }
+        }
+
+        const checkDeb = spawnSync('dpkg-deb', ['-I', debDest]);
+        if (checkDeb.status !== 0 || (expectedSha && !verifyFileSha256(debDest, expectedSha))) {
+          rmSync(debDest, { force: true });
+          if (cachedDebPath && reusedFromCache) {
+            rmSync(cachedDebPath, { force: true });
+          }
           if (candidateCanonical && addedResolving) {
             resolving.delete(candidateCanonical);
           }
           continue;
         }
-
-        const checkDeb = spawnSync('dpkg-deb', ['-I', debDest]);
-        if (checkDeb.status !== 0) {
-          rmSync(debDest, { force: true });
-          if (candidateCanonical && addedResolving) {
-            resolving.delete(candidateCanonical);
-          }
-          continue;
+        if (!reusedFromCache && cachedDebPath && sharedCacheDir) {
+          try {
+            mkdirSync(sharedCacheDir, { recursive: true });
+            const partialCachePath = `${cachedDebPath}.partial.${process.pid}`;
+            copyFileSync(debDest, partialCachePath);
+            renameSync(partialCachePath, cachedDebPath);
+          } catch {}
         }
       } catch {
         if (candidateCanonical && addedResolving) {
@@ -3536,6 +3819,21 @@ export async function fetchSingleDep(
             }
           }
           effectivePending.set(candidateCanonical, debDest);
+        }
+      }
+
+      const termuxRel = extractDebRelations(debDest);
+      if (termuxRel) {
+        const conflictReason = findDependencyConflict(termuxRel, effectivePending);
+        if (conflictReason) {
+          console.warn(
+            `::warning:: Skipping Termux candidate ${basename(debDest)}: ${conflictReason}`,
+          );
+          rmSync(debDest, { force: true });
+          if (candidateCanonical && addedResolving) {
+            resolving.delete(candidateCanonical);
+          }
+          continue;
         }
       }
 
