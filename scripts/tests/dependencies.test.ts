@@ -1225,13 +1225,16 @@ test('fetchSingleDep reuses SHA256-verified Termux .deb from REPOEXE_DEB_CACHE a
   const localDir = join(tmpDir, 'local');
   const oldCacheEnv = process.env.REPOEXE_DEB_CACHE;
   const oldTmpDir = process.env.TMPDIR;
+  const oldPrefix = process.env.PREFIX;
   let debDownloads = 0;
   let fetchSpy: { mockRestore: () => void } | undefined;
 
   try {
     process.env.REPOEXE_DEB_CACHE = cacheDir;
     process.env.TMPDIR = join(tmpDir, 'tmp');
+    process.env.PREFIX = join(tmpDir, 'prefix');
     mkdirSync(process.env.TMPDIR, { recursive: true });
+    mkdirSync(process.env.PREFIX, { recursive: true });
 
     const sampleDebPath = createTestDebFile(localDir, 'cached-lib', '1.2.3', 'aarch64', {
       payloadRelPath: 'lib/libcached.so',
@@ -1280,6 +1283,11 @@ test('fetchSingleDep reuses SHA256-verified Termux .deb from REPOEXE_DEB_CACHE a
       process.env.TMPDIR = oldTmpDir;
     } else {
       delete process.env.TMPDIR;
+    }
+    if (oldPrefix !== undefined) {
+      process.env.PREFIX = oldPrefix;
+    } else {
+      delete process.env.PREFIX;
     }
     rmSync(tmpDir, { recursive: true, force: true });
   }
