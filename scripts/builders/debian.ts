@@ -944,6 +944,7 @@ interface CandidateDeb {
   controlInfo: string;
   debPath: string;
   pkgName: string;
+  releaseTag: string;
   pkgVersion: string;
   component: string;
   provides: ParsedProvideEntry[];
@@ -970,17 +971,20 @@ export function buildAptMetadataContext(
 
   const emittedNames = new Set<string>();
   const pkgComponentMap = new Map<string, string>();
+  const pkgReleaseTagMap = new Map<string, string>();
   if (existsSync(packagesDir)) {
     const graph = new DependencyGraph(packagesDir);
     for (const [name, rec] of Object.entries(graph.recipes)) {
       emittedNames.add(name);
       pkgComponentMap.set(name, rec.component || 'main');
+      pkgReleaseTagMap.set(name, name);
     }
     for (const [name, parentName] of Object.entries(graph.subpackageMap)) {
       emittedNames.add(name);
       const parentRec = graph.recipes[parentName];
       const subDef = parentRec?.subpackages?.[name];
       pkgComponentMap.set(name, subDef?.component || parentRec?.component || 'main');
+      pkgReleaseTagMap.set(name, parentName);
     }
     for (const name of Object.keys(graph.providersMap)) {
       emittedNames.add(name);
@@ -1025,12 +1029,14 @@ export function buildAptMetadataContext(
       }
       const multiArch = extractDebianField(controlInfo, 'Multi-Arch') || undefined;
       const component = pkgComponentMap.get(pkgName) || 'main';
+      const releaseTag = pkgReleaseTagMap.get(pkgName) || pkgName;
       const cand: CandidateDeb = {
         debName,
         debArch: effectiveArch,
         controlInfo,
         debPath,
         pkgName,
+        releaseTag,
         pkgVersion,
         component,
         provides,
@@ -1389,7 +1395,94 @@ export function generateReleaseFile(
   ].join('\n');
 
   writeFileSync(releasePath, releaseContent, 'utf-8');
+  signReleaseDirectory(distsDir, releasePath, requireSigned);
+}
 
+/**
+ * Generates a flat APT repository for a single component (`apt-<component>`) whose `Packages`
+ * entries reference GitHub Release assets via `Filename: <releaseTag>/<debName>`.
+ */
+export function generateFlatAptRepo(
+  outputDir: string,
+  component: string = 'main',
+  context: AptMetadataContext,
+  requireSigned = false,
+): string {
+  const suite = `apt-${component}`;
+  const suiteDir = join(outputDir, suite);
+  mkdirSync(suiteDir, { recursive: true });
+
+  const uniqueCands = new Map<string, CandidateDeb>();
+  const arches = new Set<string>();
+  for (const pool of context.activePools.values()) {
+    for (const cand of pool) {
+      if ((cand.component || 'main') !== component) {
+        continue;
+      }
+      if (!uniqueCands.has(cand.debName)) {
+        uniqueCands.set(cand.debName, cand);
+      }
+      if (cand.debArch && cand.debArch !== 'unknown') {
+        arches.add(cand.debArch);
+      }
+    }
+  }
+
+  const sortedCands = Array.from(uniqueCands.values()).sort((a, b) =>
+    a.debName.localeCompare(b.debName),
+  );
+  const entries: string[] = [];
+  for (const cand of sortedCands) {
+    const content = readFileSync(cand.debPath);
+    const size = content.length;
+    const md5 = new Bun.CryptoHasher('md5').update(content).digest('hex');
+    const sha256 = new Bun.CryptoHasher('sha256').update(content).digest('hex');
+    entries.push(
+      `${cand.controlInfo}\nFilename: ${cand.releaseTag}/${cand.debName}\nSize: ${size}\nMD5sum: ${md5}\nSHA256: ${sha256}\n\n`,
+    );
+  }
+
+  const pkgsBuffer = Buffer.from(entries.join(''), 'utf-8');
+  const indexFiles: Array<{ name: string; data: Buffer }> = [
+    { name: 'Packages', data: pkgsBuffer },
+    { name: 'Packages.gz', data: Buffer.from(Bun.gzipSync(pkgsBuffer)) },
+  ];
+  const xzRes = spawnSync('xz', ['-c'], { input: pkgsBuffer });
+  if (xzRes.status === 0 && xzRes.stdout) {
+    indexFiles.push({ name: 'Packages.xz', data: Buffer.from(xzRes.stdout) });
+  }
+
+  const sha256Lines: string[] = [];
+  for (const idx of indexFiles) {
+    writeFileSync(join(suiteDir, idx.name), idx.data);
+    const sha256 = new Bun.CryptoHasher('sha256').update(idx.data).digest('hex');
+    sha256Lines.push(` ${sha256} ${idx.data.length} ${idx.name}`);
+  }
+
+  const archStr = Array.from(arches).sort().join(' ') || 'aarch64 all';
+  const releasePath = join(suiteDir, 'Release');
+  const releaseContent = [
+    `Origin: RepoExe`,
+    `Date: ${new Date().toUTCString()}`,
+    `Label: RepoExe`,
+    `Suite: ${suite}`,
+    `Codename: ${suite}`,
+    `Architectures: ${archStr}`,
+    `Description: RepoExe Package Repository (${component})`,
+    `SHA256:`,
+    ...sha256Lines,
+    '',
+  ].join('\n');
+  writeFileSync(releasePath, releaseContent, 'utf-8');
+  signReleaseDirectory(suiteDir, releasePath, requireSigned);
+  return suiteDir;
+}
+
+function signReleaseDirectory(
+  releaseDir: string,
+  releasePath: string,
+  requireSigned: boolean,
+): void {
   // GPG signing
   const gpgPrivKey = process.env.GPG_PRIVATE_KEY;
   let signingKeyFingerprint: string | undefined;
@@ -1427,8 +1520,8 @@ export function generateReleaseFile(
     }
   }
 
-  const inReleasePath = join(distsDir, 'InRelease');
-  const releaseGpgPath = join(distsDir, 'Release.gpg');
+  const inReleasePath = join(releaseDir, 'InRelease');
+  const releaseGpgPath = join(releaseDir, 'Release.gpg');
   if (existsSync(inReleasePath)) {
     rmSync(inReleasePath, { force: true });
   }
@@ -1444,8 +1537,8 @@ export function generateReleaseFile(
     throw new Error('APT signing is required but no signing key fingerprint could be resolved.');
   }
 
-  const tmpInRelease = join(distsDir, `.InRelease.tmp.${Date.now()}`);
-  const tmpReleaseGpg = join(distsDir, `.Release.gpg.tmp.${Date.now()}`);
+  const tmpInRelease = join(releaseDir, `.InRelease.tmp.${Date.now()}`);
+  const tmpReleaseGpg = join(releaseDir, `.Release.gpg.tmp.${Date.now()}`);
 
   const clearArgs = ['--clearsign'];
   const detachedArgs = ['-abs'];

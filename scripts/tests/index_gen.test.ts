@@ -13,7 +13,12 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { extractDebArch, generateAptMetadata } from '../builders/debian.ts';
+import {
+  buildAptMetadataContext,
+  extractDebArch,
+  generateAptMetadata,
+  generateFlatAptRepo,
+} from '../builders/debian.ts';
 import {
   auditAptPoolFileCollisions,
   getExactPackageArtifacts,
@@ -22,6 +27,7 @@ import {
   isRemoteAssetSatisfied,
   prepareSite,
 } from '../cli/index_gen.ts';
+import { isPackageReleaseTag } from '../cli/prune.ts';
 import { DependencyGraph } from '../utils/dag.ts';
 import { createRecipe } from './fixtures.ts';
 
@@ -104,7 +110,7 @@ test('prepareSite parses metadata JSON files without reference errors', async ()
     await prepareSite(testSite, testArt, true, testStaging);
     const metaParsed = JSON.parse(readFileSync(join(testArt, 'sample_metadata.json'), 'utf-8'));
     expect(metaParsed.name).toBe('sample');
-    expect(existsSync(join(testSite, 'apt', 'sample_1.0.0_arm64.deb'))).toBeTrue();
+    expect(existsSync(join(testSite, 'apt', 'sample_1.0.0_arm64.deb'))).toBeFalse();
   } finally {
     rmSync(testBase, { recursive: true, force: true });
   }
@@ -126,6 +132,70 @@ test('generateAptMetadata produces relative Filename and filters architectures',
       const content = readFileSync(pkgPath, 'utf-8');
       expect(content.includes('https://github.com')).toBeFalse();
     }
+  } finally {
+    rmSync(testDir, { recursive: true, force: true });
+  }
+});
+
+test('generateFlatAptRepo emits release-tag Filename paths and omits Components/By-Hash', (): void => {
+  const testDir = join(tmpdir(), `repoexe-flat-apt-${Date.now()}`);
+  const pkgDir = join(testDir, 'pkg');
+  const debPoolDir = join(testDir, 'pool');
+  const outDir = join(testDir, 'out');
+  mkdirSync(join(pkgDir, 'foo'), { recursive: true });
+  mkdirSync(debPoolDir, { recursive: true });
+  mkdirSync(outDir, { recursive: true });
+
+  try {
+    writeFileSync(
+      join(pkgDir, 'foo', 'recipe.ts'),
+      `export default {
+        name: 'foo',
+        version: '1.2.3',
+        revision: 0,
+        arch: 'aarch64',
+        build_system: 'custom',
+        description: 'Main foo package',
+        subpackages: {
+          dev: { name: 'foo-dev', arch: 'all', description: 'Dev headers' },
+        },
+      };`,
+    );
+
+    const makeDeb = (pkg: string, arch: string, file: string) => {
+      const stage = join(testDir, `stage-${pkg}`);
+      mkdirSync(join(stage, 'DEBIAN'), { recursive: true, mode: 0o755 });
+      chmodSync(stage, 0o755);
+      chmodSync(join(stage, 'DEBIAN'), 0o755);
+      writeFileSync(
+        join(stage, 'DEBIAN', 'control'),
+        `Package: ${pkg}\nVersion: 1.2.3\nArchitecture: ${arch}\nMaintainer: test\nDescription: test\n`,
+      );
+      const res = Bun.spawnSync(['dpkg-deb', '-b', stage, join(debPoolDir, file)]);
+      expect(res.exitCode).toBe(0);
+    };
+
+    makeDeb('foo', 'aarch64', 'foo_1.2.3_aarch64.deb');
+    makeDeb('foo-dev', 'all', 'foo-dev_1.2.3_all.deb');
+
+    const ctx = buildAptMetadataContext(debPoolDir, pkgDir);
+    const suiteDir = generateFlatAptRepo(outDir, 'main', ctx, false);
+
+    const pkgs = readFileSync(join(suiteDir, 'Packages'), 'utf-8');
+    expect(pkgs).toContain('Filename: foo/foo_1.2.3_aarch64.deb');
+    expect(pkgs).toContain('Filename: foo/foo-dev_1.2.3_all.deb');
+
+    const rel = readFileSync(join(suiteDir, 'Release'), 'utf-8');
+    expect(rel).toContain('Suite: apt-main');
+    expect(rel).not.toContain('Components:');
+    expect(rel).not.toContain('Acquire-By-Hash:');
+
+    expect(
+      isPackageReleaseTag({ tag_name: 'apt-main', assets: [{ name: 'Packages' }] }, pkgDir),
+    ).toBeFalse();
+    expect(
+      isPackageReleaseTag({ tag_name: 'apt-gui', assets: [{ name: 'InRelease' }] }, pkgDir),
+    ).toBeFalse();
   } finally {
     rmSync(testDir, { recursive: true, force: true });
   }

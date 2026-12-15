@@ -191,6 +191,9 @@ export function isPackageReleaseTag(rel: ReleaseRecord, pkgsDir: string): boolea
   if (!tag || tag.includes('@')) {
     return false;
   }
+  if ((tag === 'apt' || tag.startsWith('apt-')) && !existsSync(join(pkgsDir, tag, 'recipe.ts'))) {
+    return false;
+  }
   const assets: Array<{ name?: string }> = rel.assets || [];
   if (assets.some((a) => a.name?.startsWith(`${tag}_`) && a.name?.endsWith('.deb'))) {
     return true;

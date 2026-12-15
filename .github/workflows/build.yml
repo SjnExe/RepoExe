@@ -620,12 +620,6 @@ jobs:
 
       - name: Verify Site Packaging & Cryptographic Integrity
         run: |
-          # Verify APT repository cryptographic signatures against the client trust key before pruning/deploying
-          if [ ! -f "site/apt/dists/stable/InRelease" ] && [ ! -f "site/apt/dists/stable/Release.gpg" ]; then
-            echo "::error:: Unsigned APT feed detected! InRelease or Release.gpg is strictly required before deploying to GitHub Pages."
-            exit 1
-          fi
-
           # Import installer's Signed-By public key into an isolated verification keyring
           GNUPGHOME=$(mktemp -d)
           export GNUPGHOME
@@ -635,27 +629,49 @@ jobs:
             exit 1
           }
 
-          if [ -f "site/apt/dists/stable/InRelease" ]; then
-            gpg --batch --verify site/apt/dists/stable/InRelease || {
-              echo "::error:: InRelease signature verification failed against client trust key!"
+          suite_count=0
+          for suite_dir in apt-releases/apt-*; do
+            [ -d "$suite_dir" ] || continue
+            suite_count=$((suite_count + 1))
+            if [ ! -f "$suite_dir/InRelease" ] && [ ! -f "$suite_dir/Release.gpg" ]; then
+              echo "::error:: Unsigned APT feed detected in $suite_dir! InRelease or Release.gpg is strictly required."
               rm -rf "$GNUPGHOME"
               exit 1
-            }
-          fi
+            fi
 
-          if [ -f "site/apt/dists/stable/Release.gpg" ]; then
-            gpg --batch --verify site/apt/dists/stable/Release.gpg site/apt/dists/stable/Release || {
-              echo "::error:: Release.gpg signature verification failed against client trust key!"
-              rm -rf "$GNUPGHOME"
-              exit 1
-            }
-          fi
+            if [ -f "$suite_dir/InRelease" ]; then
+              gpg --batch --verify "$suite_dir/InRelease" || {
+                echo "::error:: InRelease signature verification failed in $suite_dir!"
+                rm -rf "$GNUPGHOME"
+                exit 1
+              }
+            fi
+
+            if [ -f "$suite_dir/Release.gpg" ]; then
+              gpg --batch --verify "$suite_dir/Release.gpg" "$suite_dir/Release" || {
+                echo "::error:: Release.gpg signature verification failed in $suite_dir!"
+                rm -rf "$GNUPGHOME"
+                exit 1
+              }
+            fi
+          done
           rm -rf "$GNUPGHOME"
-          echo "✓ Verified APT repository cryptographic signatures."
+
+          if [ "$suite_count" -eq 0 ]; then
+            echo "::error:: No flat APT suite directories generated under apt-releases/."
+            exit 1
+          fi
+          echo "✓ Verified APT repository cryptographic signatures ($suite_count suite(s))."
 
           # Pre-flight tar check ensuring zero broken symlinks or missing files
           tar -czf /dev/null -C site .
           echo "✓ Site artifact packaging integrity verified."
+
+      - name: Publish Flat APT Metadata to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bun scripts/cli/index_gen.ts --publish-apt
 
       - name: Prune Outdated Release Assets & Tags
         env:
