@@ -17,7 +17,7 @@ export interface RepoDriftItem {
   status: 'missing' | 'outdated';
 }
 
-/** Resolves the GitHub Pages APT repository base URL for an owner/repo slug. */
+/** Resolves the GitHub Releases APT base URL for an owner/repo slug. */
 export function resolveAptBaseUrl(repository = process.env.GITHUB_REPOSITORY || ''): string {
   const override = process.env.REPOEXE_APT_URL?.trim();
   if (override) {
@@ -26,9 +26,9 @@ export function resolveAptBaseUrl(repository = process.env.GITHUB_REPOSITORY || 
   const parts = repository.split('/').filter(Boolean);
   if (parts.length === 2) {
     const [owner, repo] = parts;
-    return `https://${owner.toLowerCase()}.github.io/${repo}/apt`;
+    return `https://github.com/${owner}/${repo}/releases/download`;
   }
-  return 'https://orgexe.github.io/RepoExe/apt';
+  return 'https://github.com/OrgExe/RepoExe/releases/download';
 }
 
 /** Parses the `Components:` header from an APT `Release` file. */
@@ -164,9 +164,51 @@ export function loadAllRecipes(pkgRoot = resolve('pkg')): PackageRecipe[] {
   return recipes;
 }
 
+/** Parses a flat APT `Packages` index into per-architecture maps of package name to highest version. */
+export function parsePackagesIndexByArch(
+  content: string,
+  arches: readonly string[] = TARGET_ARCHES,
+): Record<string, Map<string, string>> {
+  const byArch: Record<string, Map<string, string>> = {};
+  for (const arch of arches) {
+    byArch[arch] = new Map<string, string>();
+  }
+  const stanzas = content.trim().split(/\r?\n\r?\n+/);
+  for (const stanza of stanzas) {
+    if (!stanza.trim()) {
+      continue;
+    }
+    let pkgName = '';
+    let pkgVersion = '';
+    let pkgArch = '';
+    for (const line of stanza.split(/\r?\n/)) {
+      if (line.startsWith('Package:')) {
+        pkgName = line.slice('Package:'.length).trim();
+      } else if (line.startsWith('Version:')) {
+        pkgVersion = line.slice('Version:'.length).trim();
+      } else if (line.startsWith('Architecture:')) {
+        pkgArch = line.slice('Architecture:'.length).trim();
+      }
+    }
+    if (!pkgName || !pkgVersion) {
+      continue;
+    }
+    const normArch = pkgArch ? normalizeArch(pkgArch) : 'all';
+    const targetArches = normArch === 'all' ? arches : byArch[normArch] ? [normArch] : [];
+    for (const arch of targetArches) {
+      const targetMap = byArch[arch];
+      const existing = targetMap.get(pkgName);
+      if (!existing || compareDebianVersions(pkgVersion, existing) > 0) {
+        targetMap.set(pkgName, pkgVersion);
+      }
+    }
+  }
+  return byArch;
+}
+
 export async function fetchLivePackagesByArch(
   aptBaseUrl: string,
-  components?: readonly string[],
+  components: readonly string[] = DEFAULT_COMPONENTS,
   arches: readonly string[] = TARGET_ARCHES,
 ): Promise<Record<string, Map<string, string>>> {
   const byArch: Record<string, Map<string, string>> = {};
@@ -174,42 +216,26 @@ export async function fetchLivePackagesByArch(
     byArch[arch] = new Map<string, string>();
   }
 
-  let targetComponents = components;
-  if (!targetComponents) {
-    const releaseUrl = `${aptBaseUrl}/dists/stable/Release`;
-    const releaseRes = await fetch(releaseUrl);
-    if (!releaseRes.ok) {
-      throw new Error(`Failed to fetch APT Release ${releaseUrl}: HTTP ${releaseRes.status}`);
-    }
-    const releaseText = await releaseRes.text();
-    const discovered = parseReleaseComponents(releaseText);
-    targetComponents = discovered.length > 0 ? discovered : DEFAULT_COMPONENTS;
-  }
-
-  const tasks: Array<Promise<void>> = [];
-  for (const component of targetComponents) {
-    for (const arch of arches) {
-      const url = `${aptBaseUrl}/dists/stable/${component}/binary-${arch}/Packages`;
-      tasks.push(
-        (async () => {
-          const res = await fetch(url);
-          if (!res.ok) {
-            throw new Error(`Failed to fetch APT index ${url}: HTTP ${res.status}`);
+  await Promise.all(
+    components.map(async (component) => {
+      const url = `${aptBaseUrl}/apt-${component}/Packages`;
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new Error(`Failed to fetch APT index ${url}: HTTP ${res.status}`);
+      }
+      const text = await res.text();
+      const parsedByArch = parsePackagesIndexByArch(text, arches);
+      for (const arch of arches) {
+        const targetMap = byArch[arch];
+        for (const [pkg, ver] of parsedByArch[arch]) {
+          const existing = targetMap.get(pkg);
+          if (!existing || compareDebianVersions(ver, existing) > 0) {
+            targetMap.set(pkg, ver);
           }
-          const text = await res.text();
-          const parsed = parsePackagesIndex(text);
-          const targetMap = byArch[arch];
-          for (const [pkg, ver] of parsed) {
-            const existing = targetMap.get(pkg);
-            if (!existing || compareDebianVersions(ver, existing) > 0) {
-              targetMap.set(pkg, ver);
-            }
-          }
-        })(),
-      );
-    }
-  }
-  await Promise.all(tasks);
+        }
+      }
+    }),
+  );
   return byArch;
 }
 
