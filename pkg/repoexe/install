@@ -24,13 +24,27 @@ else
   RESET=''
 fi
 
+format_suites() {
+  local comps="${1:-main gui}"
+  local suites=""
+  local c
+  for c in $comps; do
+    c="${c#apt-}"
+    c="${c%/}"
+    [ -n "$c" ] || continue
+    suites="${suites:+$suites }apt-${c}/"
+  done
+  printf '%s' "${suites:-apt-main/}"
+}
+
 write_sources_file() {
   local comps="${1:-${REPOEXE_COMPONENTS:-main gui}}"
+  local suites
+  suites="$(format_suites "$comps")"
   cat << EOF > "$SOURCES_FILE"
 Types: deb
-URIs: https://orgexe.github.io/RepoExe/apt
-Suites: stable
-Components: $comps
+URIs: https://github.com/OrgExe/RepoExe/releases/download/
+Suites: $suites
 Signed-By:
  -----BEGIN PGP PUBLIC KEY BLOCK-----
  .
@@ -110,7 +124,20 @@ show_help() {
 
 get_components() {
   if [ -f "$SOURCES_FILE" ]; then
-    grep "^Components:" "$SOURCES_FILE" 2>/dev/null | head -n 1 | sed 's/^Components:[[:space:]]*//' || echo "main"
+    if grep -q "^Components:" "$SOURCES_FILE" 2>/dev/null; then
+      grep "^Components:" "$SOURCES_FILE" 2>/dev/null | head -n 1 | sed 's/^Components:[[:space:]]*//' || echo "main"
+    elif grep -q "^Suites:" "$SOURCES_FILE" 2>/dev/null; then
+      local suites_val comps_out="" s
+      suites_val="$(grep "^Suites:" "$SOURCES_FILE" 2>/dev/null | head -n 1 | sed 's/^Suites:[[:space:]]*//')"
+      for s in $suites_val; do
+        s="${s#apt-}"
+        s="${s%/}"
+        [ -n "$s" ] && comps_out="${comps_out:+$comps_out }$s"
+      done
+      printf '%s\n' "${comps_out:-main}"
+    else
+      echo "main"
+    fi
   else
     echo ""
   fi
@@ -121,13 +148,14 @@ set_components() {
   if [ -z "$new_comps" ]; then
     new_comps="main"
   fi
-  if [ ! -f "$SOURCES_FILE" ]; then
-    mkdir -p "$SOURCES_DIR"
-    write_sources_file "$new_comps"
-  elif grep -q "^Components:" "$SOURCES_FILE"; then
-    sed -i "s/^Components:.*/Components: $new_comps/" "$SOURCES_FILE"
-  else
-    sed -i "s/^Suites:.*/&\nComponents: $new_comps/" "$SOURCES_FILE"
+  local was_disabled=0
+  if [ -f "$SOURCES_FILE" ] && grep -q "^Enabled:[[:space:]]*no" "$SOURCES_FILE" 2>/dev/null; then
+    was_disabled=1
+  fi
+  mkdir -p "$SOURCES_DIR"
+  write_sources_file "$new_comps"
+  if [ "$was_disabled" -eq 1 ]; then
+    sed -i '1s/^/Enabled: no\n/' "$SOURCES_FILE"
   fi
 }
 
@@ -152,9 +180,13 @@ check_status() {
 enable_repo() {
   mkdir -p "$SOURCES_DIR"
   cleanup_legacy
-  if [ -f "$SOURCES_FILE" ] && grep -q "^Enabled:[[:space:]]*no" "$SOURCES_FILE"; then
-    sed -i '/^Enabled:[[:space:]]*no/d' "$SOURCES_FILE"
-  elif [ ! -f "$SOURCES_FILE" ]; then
+  if [ -f "$SOURCES_FILE" ]; then
+    if grep -q "orgexe\.github\.io" "$SOURCES_FILE" 2>/dev/null; then
+      write_sources_file "$(get_components)"
+    elif grep -q "^Enabled:[[:space:]]*no" "$SOURCES_FILE"; then
+      sed -i '/^Enabled:[[:space:]]*no/d' "$SOURCES_FILE"
+    fi
+  else
     write_sources_file
   fi
   printf "${GREEN}✓ RepoExe APT repository enabled (Deb822).${RESET}\n"

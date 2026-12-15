@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -20,8 +19,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import {
   buildAptMetadataContext,
   extractDebArch,
-  generateAptMetadata,
-  generateReleaseFile,
+  generateFlatAptRepo,
   getDebMultiArch,
 } from '../builders/debian.ts';
 import {
@@ -2969,7 +2967,7 @@ export async function prepareSite(
       }
     }
 
-    // 4. Generate APT Metadata and Release File
+    // 4. Generate Flat APT Metadata for GitHub Releases (apt-<component> tags)
     const debFiles = existsSync(aptStaging)
       ? readdirSync(aptStaging).filter((f) => f.endsWith('.deb'))
       : [];
@@ -2979,81 +2977,24 @@ export async function prepareSite(
       throw new Error(`APT pool file collision(s) detected:\n  - ${poolCollisions.join('\n  - ')}`);
     }
 
-    const arches = new Set<string>(['aarch64', 'arm64', 'arm', 'x86_64', 'i686']);
-    for (const f of debFiles) {
-      const arch = extractDebArch(f);
-      if (arch !== 'unknown' && arch !== 'all') {
-        arches.add(arch);
-        if (arch === 'arm64') {
-          arches.add('aarch64');
-        } else if (arch === 'aarch64') {
-          arches.add('arm64');
-        }
-      }
+    const aptReleasesDir = join(repoRoot, 'apt-releases');
+    if (existsSync(aptReleasesDir)) {
+      rmSync(aptReleasesDir, { recursive: true, force: true });
     }
+    mkdirSync(aptReleasesDir, { recursive: true });
 
     const aptContext = buildAptMetadataContext(aptStaging, join(process.cwd(), 'pkg'));
     const components = Array.from(aptContext.components).sort();
-    for (const comp of components) {
-      for (const arch of arches) {
-        generateAptMetadata(aptStaging, comp, arch, join(process.cwd(), 'pkg'), aptContext);
-      }
-    }
-    const aptSiteDir = join(sPath, 'apt');
-    const isExistingSigned =
-      existsSync(join(aptSiteDir, 'dists', 'stable', 'InRelease')) ||
-      existsSync(join(aptSiteDir, 'dists', 'stable', 'Release.gpg'));
     const requireSigned =
-      Boolean(process.env.GPG_PRIVATE_KEY) ||
-      isExistingSigned ||
-      process.env.REQUIRE_APT_SIGNING === 'true';
-    generateReleaseFile(aptStaging, 'stable', components, requireSigned);
+      Boolean(process.env.GPG_PRIVATE_KEY) || process.env.REQUIRE_APT_SIGNING === 'true';
+    for (const comp of components) {
+      generateFlatAptRepo(aptReleasesDir, comp, aptContext, requireSigned);
+    }
 
-    // Atomic promotion: build replacement pool in a unique scratch directory on the site filesystem
-    let aptNextDir: string | null = null;
-    let aptPrevDir: string | null = null;
-
-    try {
-      aptNextDir = mkdtempSync(join(sPath, '.apt_next-'));
-      chmodSync(aptNextDir, 0o755);
-      const runSuffix = basename(aptNextDir).slice('.apt_next-'.length);
-      aptPrevDir = join(sPath, `.apt_prev-${runSuffix}`);
-
-      // Copy all published .deb assets directly to aptNextDir
-      for (const f of debFiles) {
-        copyFileSync(join(aptStaging, f), join(aptNextDir, f));
-      }
-
-      const distsDir = join(aptStaging, 'dists');
-      if (existsSync(distsDir)) {
-        mkdirSync(join(aptNextDir, 'dists'), { recursive: true });
-        const cpRes = spawnSync('cp', ['-a', `${distsDir}/.`, `${join(aptNextDir, 'dists')}/`]);
-        if (cpRes.status !== 0) {
-          throw new Error(
-            `Failed to copy APT metadata from '${distsDir}' to '${aptNextDir}/dists': cp exited with code ${cpRes.status}`,
-          );
-        }
-      }
-
-      // Switch published generation atomically
-      if (existsSync(aptSiteDir)) {
-        renameSync(aptSiteDir, aptPrevDir);
-      }
-      try {
-        renameSync(aptNextDir, aptSiteDir);
-        if (existsSync(aptPrevDir)) {
-          rmSync(aptPrevDir, { recursive: true, force: true });
-        }
-      } catch (err) {
-        if (existsSync(aptPrevDir) && !existsSync(aptSiteDir)) {
-          renameSync(aptPrevDir, aptSiteDir);
-        }
-        throw err;
-      }
-    } finally {
-      if (aptNextDir && existsSync(aptNextDir)) {
-        rmSync(aptNextDir, { recursive: true, force: true });
-      }
+    // Remove legacy site/apt pool so .deb binaries are served exclusively from GitHub Releases
+    const aptSiteDir = join(sPath, 'apt');
+    if (existsSync(aptSiteDir)) {
+      rmSync(aptSiteDir, { recursive: true, force: true });
     }
 
     // 5. Generate packages.json Store Manifest
@@ -3078,6 +3019,66 @@ export async function prepareSite(
   }
 }
 
+export function publishFlatAptReleases(
+  aptReleasesDir: string = join(process.cwd(), 'apt-releases'),
+): void {
+  if (!existsSync(aptReleasesDir)) {
+    throw new Error(`Flat APT metadata directory not found: ${aptReleasesDir}`);
+  }
+  const suiteDirs = readdirSync(aptReleasesDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && d.name.startsWith('apt-'))
+    .map((d) => d.name)
+    .sort();
+
+  for (const tag of suiteDirs) {
+    const dirPath = join(aptReleasesDir, tag);
+    const files = readdirSync(dirPath)
+      .filter((f) => !f.startsWith('.'))
+      .map((f) => join(dirPath, f));
+    if (files.length === 0) {
+      continue;
+    }
+
+    const viewRes = spawnSync('gh', ['release', 'view', tag], { encoding: 'utf-8' });
+    if (viewRes.status !== 0) {
+      const createRes = spawnSync(
+        'gh',
+        [
+          'release',
+          'create',
+          tag,
+          '--title',
+          `APT Repository (${tag})`,
+          '--notes',
+          `Automated flat APT repository metadata for ${tag}.`,
+        ],
+        { encoding: 'utf-8' },
+      );
+      if (createRes.status !== 0) {
+        throw new Error(
+          `Failed to create GitHub release '${tag}': ${createRes.stderr || createRes.stdout}`,
+        );
+      }
+    }
+
+    const uploadRes = spawnSync('gh', ['release', 'upload', tag, ...files, '--clobber'], {
+      encoding: 'utf-8',
+    });
+    if (uploadRes.status !== 0) {
+      throw new Error(
+        `Failed to upload APT metadata to release '${tag}': ${uploadRes.stderr || uploadRes.stdout}`,
+      );
+    }
+    console.log(
+      `✓ Published flat APT metadata to GitHub Release '${tag}' (${files.length} files).`,
+    );
+  }
+}
+
 if (import.meta.main) {
-  prepareSite();
+  if (process.argv.includes('--publish-apt')) {
+    publishFlatAptReleases();
+  } else {
+    prepareSite();
+  }
 }

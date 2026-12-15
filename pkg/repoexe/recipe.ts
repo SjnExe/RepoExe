@@ -5,7 +5,7 @@ export const REPOEXE_VERSION = '1.0.0';
 export default defineRecipe({
   name: 'repoexe',
   version: REPOEXE_VERSION,
-  revision: 4,
+  revision: 5,
   arch: 'all',
   section: 'utils',
   interface: 'cli',
@@ -50,9 +50,8 @@ fi
 
 cat << 'EOF' > "\${DESTDIR}\${PREFIX}/etc/apt/sources.list.d/repoexe.sources"
 Types: deb
-URIs: https://orgexe.github.io/RepoExe/apt
-Suites: stable
-Components: main gui
+URIs: https://github.com/OrgExe/RepoExe/releases/download/
+Suites: apt-main/ apt-gui/
 Signed-By:
 EOF
 if [ -n "$GPG_KEY" ] && [ -f "$GPG_KEY" ]; then
