@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -14,6 +15,7 @@ import { join } from 'node:path';
 
 import { extractDebArch, generateAptMetadata } from '../builders/debian.ts';
 import {
+  auditAptPoolFileCollisions,
   getExactPackageArtifacts,
   getRetainedReleaseAssetFilenames,
   isExternalPackage,
@@ -358,5 +360,44 @@ test('isRemoteAssetSatisfied honors explicit architecture qualifiers', (): void 
     expect(unsatisfiedI686).toBeFalse();
   } finally {
     rmSync(tmpInventoryDir, { recursive: true, force: true });
+  }
+});
+
+test('auditAptPoolFileCollisions detects overlapping files without Replaces/Conflicts/Breaks', (): void => {
+  const tmpDir = mkdtempSync(join(tmpdir(), 'test-pool-collision-'));
+  const makeDeb = (pkg: string, filePath: string, extraCtrl: string = ''): string => {
+    const root = join(tmpDir, `root-${pkg}`);
+    mkdirSync(join(root, 'DEBIAN'), { recursive: true });
+    chmodSync(root, 0o755);
+    chmodSync(join(root, 'DEBIAN'), 0o755);
+    writeFileSync(
+      join(root, 'DEBIAN', 'control'),
+      `Package: ${pkg}\nVersion: 1.0\nArchitecture: aarch64\nMaintainer: Test <t@example.com>\nDescription: test\n${extraCtrl}`,
+    );
+    chmodSync(join(root, 'DEBIAN', 'control'), 0o644);
+    const full = join(root, 'data', 'data', 'com.termux', 'files', 'usr', filePath);
+    mkdirSync(join(full, '..'), { recursive: true });
+    writeFileSync(full, pkg);
+    const outName = `${pkg}_1.0_aarch64.deb`;
+    const res = spawnSync('dpkg-deb', ['-b', root, join(tmpDir, outName)]);
+    if (res.status !== 0) {
+      throw new Error(`dpkg-deb failed: ${res.stderr?.toString()}`);
+    }
+    return outName;
+  };
+
+  try {
+    const debA = makeDeb('alpha', 'bin/shared-bin');
+    const debB = makeDeb('beta', 'bin/shared-bin');
+    const debC = makeDeb('gamma', 'bin/shared-bin', 'Conflicts: alpha\n');
+
+    const collisions = auditAptPoolFileCollisions(tmpDir, [debA, debB]);
+    expect(collisions.length).toBe(1);
+    expect(collisions[0]).toContain('bin/shared-bin');
+
+    const allowed = auditAptPoolFileCollisions(tmpDir, [debA, debC]);
+    expect(allowed).toEqual([]);
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
   }
 });

@@ -27,10 +27,12 @@ import {
   checkExistingReleaseHash,
   clearPkgIndices,
   computeFileFingerprint,
+  doesRelationListMatchTarget,
   downloadFile,
   fetchSingleDep,
   HttpError,
   installDebsToPrefix,
+  parseDebControlTextRelations,
   recordConstraint,
   resolveAndFetchBuildDependencies,
   resolvePackageDependencies,
@@ -451,6 +453,9 @@ function createTestDebFile(
   opts: {
     depends?: string;
     provides?: string;
+    conflicts?: string;
+    breaks?: string;
+    replaces?: string;
     payloadRelPath?: string;
     payloadMode?: number;
     payloadDirMode?: number;
@@ -473,6 +478,9 @@ function createTestDebFile(
     'Description: Test package',
     ...(opts.depends ? [`Depends: ${opts.depends}`] : []),
     ...(opts.provides ? [`Provides: ${opts.provides}`] : []),
+    ...(opts.conflicts ? [`Conflicts: ${opts.conflicts}`] : []),
+    ...(opts.breaks ? [`Breaks: ${opts.breaks}`] : []),
+    ...(opts.replaces ? [`Replaces: ${opts.replaces}`] : []),
   ];
   writeFileSync(join(root, 'DEBIAN', 'control'), `${ctrlLines.join('\n')}\n`);
   chmodSync(join(root, 'DEBIAN', 'control'), 0o644);
@@ -1115,6 +1123,164 @@ test('Thread #3: installDebsToPrefix makes newly created read-only directories w
     expect(existsSync(join(fakePrefix, 'share', 'sdk'))).toBeFalse();
   } finally {
     ensureTreeRemovable(tmpDir);
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('parseDebControlTextRelations and doesRelationListMatchTarget handle Conflicts, Breaks, and Provides', (): void => {
+  const relA = parseDebControlTextRelations(
+    [
+      'Package: pkg-a',
+      'Version: 2.0-1',
+      'Conflicts: legacy-tool (<< 2.0), virtual-mta',
+      'Breaks: plugin-x (<= 1.2)',
+      'Replaces: legacy-tool (<< 2.0)',
+      'Provides: alt-a (= 1.0)',
+    ].join('\n'),
+  );
+  expect(
+    doesRelationListMatchTarget(relA.conflicts, {
+      pkg: 'legacy-tool',
+      version: '1.5-1',
+      provides: [],
+    }),
+  ).toBeTrue();
+  expect(
+    doesRelationListMatchTarget(relA.conflicts, {
+      pkg: 'legacy-tool',
+      version: '2.0-1',
+      provides: [],
+    }),
+  ).toBeFalse();
+  expect(
+    doesRelationListMatchTarget(relA.conflicts, {
+      pkg: 'postfix',
+      version: '3.0',
+      provides: [{ name: 'virtual-mta' }],
+    }),
+  ).toBeTrue();
+  expect(
+    doesRelationListMatchTarget(relA.breaks, {
+      pkg: 'plugin-x',
+      version: '1.2',
+      provides: [],
+    }),
+  ).toBeTrue();
+  expect(
+    doesRelationListMatchTarget(relA.replaces, {
+      pkg: 'legacy-tool',
+      version: '1.0',
+      provides: [],
+    }),
+  ).toBeTrue();
+});
+
+test('installDebsToPrefix rejects Conflicts/Breaks and file collisions without Replaces, but allows Replaces', (): void => {
+  const tmpDir = mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'test-conflicts-collisions-'));
+  const localDir = join(tmpDir, 'local');
+  const fakePrefix = join(tmpDir, 'prefix');
+  const fakeStaging = join(tmpDir, 'staging');
+  mkdirSync(fakePrefix, { recursive: true });
+
+  try {
+    const pkgA = createTestDebFile(localDir, 'pkg-a', '1.0', 'aarch64', {
+      conflicts: 'pkg-b',
+      payloadRelPath: 'bin/tool-a',
+    });
+    const pkgB = createTestDebFile(localDir, 'pkg-b', '1.0', 'aarch64', {
+      payloadRelPath: 'bin/tool-b',
+    });
+    expect(() => installDebsToPrefix([pkgA, pkgB], fakePrefix, fakeStaging, false)).toThrow(
+      /conflicts\/breaks/i,
+    );
+
+    const colA = createTestDebFile(localDir, 'col-a', '1.0', 'aarch64', {
+      payloadRelPath: 'bin/shared',
+    });
+    const colB = createTestDebFile(localDir, 'col-b', '1.0', 'aarch64', {
+      payloadRelPath: 'bin/shared',
+    });
+    expect(() => installDebsToPrefix([colA, colB], fakePrefix, fakeStaging, false)).toThrow(
+      /collides with/i,
+    );
+
+    const colBReplaces = createTestDebFile(localDir, 'col-b-rep', '1.0', 'aarch64', {
+      replaces: 'col-a',
+      payloadRelPath: 'bin/shared',
+    });
+    installDebsToPrefix([colA, colBReplaces], fakePrefix, fakeStaging, false);
+    expect(existsSync(join(fakePrefix, 'bin', 'shared'))).toBeTrue();
+  } finally {
+    ensureTreeRemovable(tmpDir);
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('fetchSingleDep reuses SHA256-verified Termux .deb from REPOEXE_DEB_CACHE across destdirs', async (): Promise<void> => {
+  const { createHash } = await import('node:crypto');
+  const tmpDir = mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'test-deb-cache-'));
+  const cacheDir = join(tmpDir, 'deb-cache');
+  const dest1 = join(tmpDir, 'dest1');
+  const dest2 = join(tmpDir, 'dest2');
+  const localDir = join(tmpDir, 'local');
+  const oldCacheEnv = process.env.REPOEXE_DEB_CACHE;
+  const oldTmpDir = process.env.TMPDIR;
+  let debDownloads = 0;
+  let fetchSpy: { mockRestore: () => void } | undefined;
+
+  try {
+    process.env.REPOEXE_DEB_CACHE = cacheDir;
+    process.env.TMPDIR = join(tmpDir, 'tmp');
+    mkdirSync(process.env.TMPDIR, { recursive: true });
+
+    const sampleDebPath = createTestDebFile(localDir, 'cached-lib', '1.2.3', 'aarch64', {
+      payloadRelPath: 'lib/libcached.so',
+    });
+    const debBuf = readFileSync(sampleDebPath);
+    const sha256 = createHash('sha256').update(debBuf).digest('hex');
+
+    const fakePackages = [
+      'Package: cached-lib',
+      'Version: 1.2.3',
+      'Architecture: aarch64',
+      'Filename: pool/main/c/cached-lib/cached-lib_1.2.3_aarch64.deb',
+      `SHA256: ${sha256}`,
+      '',
+    ].join('\n');
+
+    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation((async (
+      url: string | URL | Request,
+    ): Promise<Response> => {
+      const u = String(url);
+      if (u.includes('termux-main') && u.endsWith('/Packages')) {
+        return new Response(fakePackages, { status: 200 });
+      }
+      if (u.endsWith('cached-lib_1.2.3_aarch64.deb')) {
+        debDownloads++;
+        return new Response(debBuf, { status: 200 });
+      }
+      return new Response('Not Found', { status: 404 });
+    }) as unknown as typeof fetch);
+
+    clearPkgIndices();
+    const ok1 = await fetchSingleDep('cached-lib', dest1, new Set(), 'aarch64');
+    const ok2 = await fetchSingleDep('cached-lib', dest2, new Set(), 'aarch64');
+    expect(ok1).toBeTrue();
+    expect(ok2).toBeTrue();
+    expect(debDownloads).toBe(1);
+  } finally {
+    fetchSpy?.mockRestore();
+    clearPkgIndices();
+    if (oldCacheEnv !== undefined) {
+      process.env.REPOEXE_DEB_CACHE = oldCacheEnv;
+    } else {
+      delete process.env.REPOEXE_DEB_CACHE;
+    }
+    if (oldTmpDir !== undefined) {
+      process.env.TMPDIR = oldTmpDir;
+    } else {
+      delete process.env.TMPDIR;
+    }
     rmSync(tmpDir, { recursive: true, force: true });
   }
 });

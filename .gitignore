@@ -12,6 +12,7 @@ npm_staging/
 
 # Build Caches & Intermediate State
 .cache/
+.termux_deb_cache/
 .sccache/
 .gocache/
 .gomodcache/

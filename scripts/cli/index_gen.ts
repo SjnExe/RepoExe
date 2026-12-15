@@ -32,7 +32,12 @@ import {
   parseDependencyList,
   type VersionConstraint,
 } from '../core/dependencies.ts';
-import { parseFilenameDebVersion } from '../core/fetcher.ts';
+import {
+  type DebControlRelations,
+  doesRelationListMatchTarget,
+  extractDebRelations,
+  parseFilenameDebVersion,
+} from '../core/fetcher.ts';
 import { parseRecipe } from '../core/parser.ts';
 import { getSubpackageNames } from '../core/subpkg.ts';
 import type { PackageRecipe, SubpackageDefinition } from '../core/types.ts';
@@ -1161,6 +1166,84 @@ export async function fetchExistingReleaseAssetsToArtifacts(
   }
 
   return assetMap;
+}
+
+export function auditAptPoolFileCollisions(aptStaging: string, debFiles: string[]): string[] {
+  interface DebPoolEntry {
+    file: string;
+    arch: string;
+    rel: DebControlRelations;
+    paths: string[];
+  }
+  const entries: DebPoolEntry[] = [];
+  for (const f of debFiles) {
+    const full = join(aptStaging, f);
+    const rel = extractDebRelations(full);
+    if (!rel || !rel.pkg) {
+      continue;
+    }
+    const rawArch = extractDebArch(full);
+    const arch = rawArch === 'all' ? 'all' : normalizeArch(rawArch);
+    const listRes = spawnSync('dpkg-deb', ['-c', full], { encoding: 'utf-8' });
+    if (listRes.status !== 0 || !listRes.stdout) {
+      continue;
+    }
+    const paths: string[] = [];
+    for (const line of listRes.stdout.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('d')) {
+        continue;
+      }
+      const match = trimmed.match(/^\S+\s+\S+\s+\d+\s+\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+(.+)$/);
+      if (!match?.[1]) {
+        continue;
+      }
+      let p = match[1];
+      const arrowIdx = p.indexOf(' -> ');
+      if (arrowIdx !== -1) {
+        p = p.slice(0, arrowIdx);
+      }
+      p = p.replace(/^\.\//, '');
+      if (p) {
+        paths.push(p);
+      }
+    }
+    entries.push({ file: f, arch, rel, paths });
+  }
+
+  const conflictsAllowOverlap = (a: DebControlRelations, b: DebControlRelations): boolean =>
+    doesRelationListMatchTarget(a.replaces, b) ||
+    doesRelationListMatchTarget(b.replaces, a) ||
+    doesRelationListMatchTarget(a.conflicts, b) ||
+    doesRelationListMatchTarget(b.conflicts, a) ||
+    doesRelationListMatchTarget(a.breaks, b) ||
+    doesRelationListMatchTarget(b.breaks, a);
+
+  const collisions: string[] = [];
+  const fileMapByArch = new Map<string, Map<string, DebPoolEntry>>();
+  for (const entry of entries) {
+    const targetArches = entry.arch === 'all' ? ['aarch64', 'arm', 'x86_64', 'i686'] : [entry.arch];
+    for (const a of targetArches) {
+      let archMap = fileMapByArch.get(a);
+      if (!archMap) {
+        archMap = new Map<string, DebPoolEntry>();
+        fileMapByArch.set(a, archMap);
+      }
+      for (const p of entry.paths) {
+        const existing = archMap.get(p);
+        if (existing && existing.rel.pkg !== entry.rel.pkg) {
+          if (!conflictsAllowOverlap(entry.rel, existing.rel)) {
+            collisions.push(
+              `[${a}] '${entry.rel.pkg}' (${entry.file}) and '${existing.rel.pkg}' (${existing.file}) both ship '${p}' without Replaces/Conflicts/Breaks`,
+            );
+          }
+        } else {
+          archMap.set(p, entry);
+        }
+      }
+    }
+  }
+  return Array.from(new Set(collisions));
 }
 
 export async function prepareSite(
@@ -2890,6 +2973,11 @@ export async function prepareSite(
     const debFiles = existsSync(aptStaging)
       ? readdirSync(aptStaging).filter((f) => f.endsWith('.deb'))
       : [];
+
+    const poolCollisions = auditAptPoolFileCollisions(aptStaging, debFiles);
+    if (poolCollisions.length > 0) {
+      throw new Error(`APT pool file collision(s) detected:\n  - ${poolCollisions.join('\n  - ')}`);
+    }
 
     const arches = new Set<string>(['aarch64', 'arm64', 'arm', 'x86_64', 'i686']);
     for (const f of debFiles) {
