@@ -33,9 +33,15 @@ export function auditRepositoryHealth(packagesDir: string): HealthReport {
       try {
         const recipe = parseRecipe(recipeFile);
 
-        // Validate shell syntax across all defined phase blocks
+        // Validate phase names and shell syntax across all defined phase blocks
+        const validPhases = new Set(['prepare', 'configure', 'make', 'install', 'test']);
         if (recipe.phases) {
           for (const [phaseName, scriptText] of Object.entries(recipe.phases)) {
+            if (!validPhases.has(phaseName)) {
+              throw new Error(
+                `Unknown phase '${phaseName}' in '${pkgName}'. Valid phases are: prepare, configure, make, install, test.`,
+              );
+            }
             if (scriptText && typeof scriptText === 'string') {
               const res = spawnSync(shellBin, ['-n'], {
                 input: scriptText,

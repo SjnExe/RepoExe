@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'pychess',
   version: '1.2.0',
-  revision: 1,
+  revision: 2,
   arch: 'all',
   component: 'gui',
   section: 'games',
@@ -34,7 +34,8 @@ export default defineRecipe({
     tmpfs: 4,
   },
   phases: {
-    build: `mkdir -p vendor
+    make: `set -e
+mkdir -p vendor
 curl -fsSL "https://files.pythonhosted.org/packages/9e/c3/059298687310d527a58bb01f3b1965787ee3b40dce76752eda8b44e9a2c5/pexpect-4.9.0-py2.py3-none-any.whl" -o pexpect.whl
 unzip -q -o pexpect.whl -d vendor
 rm -f pexpect.whl
@@ -54,10 +55,9 @@ rm -f typing_extensions.whl
 curl -fsSL "https://files.pythonhosted.org/packages/eb/27/9db924cb0dbf22eade78d98fbae77790f9bf6bc729e6ab29aef9d68e4156/websockets-17.4-py3-none-any.whl" -o websockets.whl
 unzip -q -o websockets.whl -d vendor
 rm -f websockets.whl
-
-rm -rf vendor/*.dist-info
 `,
-    install: `APP_DIR="\${DESTDIR}\${PREFIX}/share/pychess"
+    install: `set -e
+APP_DIR="\${DESTDIR}\${PREFIX}/share/pychess"
 mkdir -p "\${DESTDIR}\${PREFIX}/bin"
 mkdir -p "\${APP_DIR}"
 mkdir -p "\${DESTDIR}\${PREFIX}/share/gtksourceview-4/language-specs"
