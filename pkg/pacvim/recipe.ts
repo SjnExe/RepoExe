@@ -20,7 +20,7 @@ export default defineRecipe({
   deps: ['ncurses'],
   phases: {
     prepare: `sed -i 's/<cursesw.h>/<curses.h>/g' src/*.h src/*.cpp
-sed -i 's/\$(CXX) -M/\$(CXX) \$(CFLAGS) -M/' Makefile
+sed -i 's/$(CXX) -M/$(CXX) $(CFLAGS) -M/' Makefile
 `,
     make: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"

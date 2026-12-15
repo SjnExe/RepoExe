@@ -5,6 +5,7 @@ import {
   getMissingReleasePackages,
   matchesSkipBuildFlag,
   matchesSkipUploadTestFlag,
+  parseTargetTokens,
 } from '../cli/generate_shards.ts';
 import { DependencyGraph } from '../utils/dag.ts';
 import { createRecipe } from './fixtures.ts';
@@ -253,5 +254,14 @@ describe('Matrix Shards & Concurrency Optimization (scripts/cli/generate_shards.
     expect(matchesSkipUploadTestFlag('chore: tweak\n\n[skip upload-test]')).toBeTrue();
     expect(matchesSkipUploadTestFlag('chore: tweak\n\nno-ci')).toBeTrue();
     expect(matchesSkipUploadTestFlag('feat: bump version')).toBeFalse();
+  });
+
+  test('parseTargetTokens handles all@all and pkg@arch specs', (): void => {
+    const dag = new DependencyGraph('pkg');
+    const allTokens = parseTargetTokens('all', dag, 'pkg');
+    const allAtAllTokens = parseTargetTokens('all@all', dag, 'pkg');
+    expect(allAtAllTokens).toEqual(allTokens);
+    expect(allAtAllTokens.length).toBeGreaterThan(0);
+    expect(parseTargetTokens('repoexe@aarch64', dag, 'pkg')).toEqual(['repoexe']);
   });
 });
