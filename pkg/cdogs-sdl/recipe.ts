@@ -25,7 +25,7 @@ export default defineRecipe({
     tmpfs: 4,
   },
   phases: {
-    prepare: `find . -name CMakeLists.txt -exec sed -i -E 's/(^| )-Werror( |$)/\\1\\2/g' {} +
+    prepare: `find . -name CMakeLists.txt -exec sed -i -E 's/-Werror([^=[:alnum:]_-]|$)/\\1/g' {} +
 `,
     configure: `export SCCACHE_DISABLE=1
 case "\${TARGET_ARCH:-aarch64}" in

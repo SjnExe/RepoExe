@@ -37,10 +37,12 @@ SDL_CFLAGS="$(pkg-config --cflags sdl2 2>/dev/null || echo "-I\${PREFIX}/include
 SDL_LIBS="$(pkg-config --libs sdl2 2>/dev/null || echo "-L\${PREFIX}/lib -lSDL2")"
 # Build modify tools for host first so data/jumpbump.dat can be generated
 make -C modify TARGET_ARCH="" CC=gcc CFLAGS="-O2 -Wall" LDFLAGS=""
-make -C data TARGET_ARCH=""
+mv gobpack gobpack.host
+mv jnbpack jnbpack.host
 # Clean host modify objects/binaries so NDK rebuilds them for target
 make -C modify clean TARGET_ARCH=""
 rm -f gobpack jnbpack jnbunpack
+sed -i 's|\\.\\./gobpack|../gobpack.host|g; s|\\.\\./jnbpack|../jnbpack.host|g' data/Makefile
 export CFLAGS="-Wall -O2 -ffast-math -funroll-loops -fno-common \${CFLAGS:-}"
 make -j4 \\
   TARGET_ARCH="" \\
