@@ -5,6 +5,7 @@ import {
   formatDriftMarkdown,
   getExpectedArchitectures,
   parsePackagesIndex,
+  parsePackagesIndexByArch,
   parseReleaseComponents,
   resolveAptBaseUrl,
 } from '../cli/repo_sync_check.ts';
@@ -87,11 +88,37 @@ Components: gui main
     expect(parseReleaseComponents('Origin: RepoExe\n')).toEqual([]);
   });
 
-  test('resolveAptBaseUrl derives Pages URL from owner/repo', () => {
+  test('parsePackagesIndexByArch groups stanzas by architecture and expands all', () => {
+    const raw = [
+      'Package: foo',
+      'Version: 1.0.0',
+      'Architecture: aarch64',
+      '',
+      'Package: foo',
+      'Version: 1.0.1-1',
+      'Architecture: arm',
+      '',
+      'Package: shared',
+      'Version: 2.0-1',
+      'Architecture: all',
+      '',
+    ].join('\n');
+
+    const byArch = parsePackagesIndexByArch(raw);
+    expect(byArch.aarch64.get('foo')).toBe('1.0.0');
+    expect(byArch.arm.get('foo')).toBe('1.0.1-1');
+    expect(byArch.x86_64.get('foo')).toBeUndefined();
+    expect(byArch.aarch64.get('shared')).toBe('2.0-1');
+    expect(byArch.x86_64.get('shared')).toBe('2.0-1');
+  });
+
+  test('resolveAptBaseUrl derives GitHub Releases URL from owner/repo', () => {
     const prev = process.env.REPOEXE_APT_URL;
     delete process.env.REPOEXE_APT_URL;
     try {
-      expect(resolveAptBaseUrl('OrgExe/RepoExe')).toBe('https://orgexe.github.io/RepoExe/apt');
+      expect(resolveAptBaseUrl('OrgExe/RepoExe')).toBe(
+        'https://github.com/OrgExe/RepoExe/releases/download',
+      );
     } finally {
       if (prev !== undefined) {
         process.env.REPOEXE_APT_URL = prev;
