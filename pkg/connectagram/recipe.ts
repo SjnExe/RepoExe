@@ -41,7 +41,7 @@ mkdir -p build-host
   -L"\${PREFIX}/opt/qt6/cross/lib" -Wl,-rpath,"\${PREFIX}/opt/qt6/cross/lib" -lQt6Core
 sed -i '/^add_subdirectory(tools)/d' CMakeLists.txt
 sed -i \\
-  -e "s|\\\$<SHELL_PATH:\\\$<TARGET_FILE:wordlist>>|$(pwd)/build-host/wordlist|g" \\
+  -e "s|\\$<SHELL_PATH:\\$<TARGET_FILE:wordlist>>|$(pwd)/build-host/wordlist|g" \\
   CMakeLists.txt
 grep -q "build-host/wordlist" CMakeLists.txt
 NDK_BIN="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -84,7 +84,7 @@ fi
     test: elfTest(
       'connectagram',
       `if [ -e "\${PREFIX}/lib/libQt6Widgets.so.6" ] || [ -e "\${PREFIX}/lib/libQt6Widgets.so" ]; then
-  QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" "$BIN_PATH" --version >/dev/null
+  QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$BIN_PATH" --version >/dev/null
 fi`,
     ),
   },

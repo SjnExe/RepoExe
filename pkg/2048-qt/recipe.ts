@@ -70,7 +70,7 @@ fi
     test: elfTest(
       '2048-qt',
       `if [ -e "\${PREFIX}/lib/libQt5Widgets.so.5" ] || [ -e "\${PREFIX}/lib/libQt5Widgets.so" ]; then
-  timeout 3 env QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" "$BIN_PATH" >/dev/null 2>&1
+  timeout 3 env QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$BIN_PATH" >/dev/null 2>&1
   rc=$?
   if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then
     exit "$rc"

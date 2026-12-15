@@ -19,7 +19,7 @@ export default defineRecipe({
   build_deps: ['ncurses', 'boost', 'boost-headers'],
   deps: ['ncurses', 'boost'],
   phases: {
-    prepare: `sed -i 's/\$(CXX) -MM/\$(CXX) \$(CXXFLAGS) -MM/' Makefile
+    prepare: `sed -i 's/$(CXX) -MM/$(CXX) $(CXXFLAGS) -MM/' Makefile
 sed -i 's|<boost/tr1/tr1/unordered_set>|<boost/unordered_set.hpp>|; s|std::tr1::unordered_set|boost::unordered_set|' BastetBlockChooser.hpp
 `,
     make: `NDK="\${NDK:-/opt/android-ndk}"
@@ -58,7 +58,7 @@ ELF_MACHINE="$(env -u LD_LIBRARY_PATH readelf -h "$BIN_PATH" | awk -F: '/Machine
 if { [ "$HOST_ARCH" = "x86_64" ] && echo "$ELF_MACHINE" | grep -qi "X86-64"; } || \
    { { [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; } && echo "$ELF_MACHINE" | grep -qi "AArch64"; }; then
   if [ -e "\${PREFIX}/lib/libboost_program_options.so" ]; then
-    LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" "$BIN_PATH" --help >/dev/null
+    LD_LIBRARY_PATH="\${PREFIX}/lib\${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$BIN_PATH" --help >/dev/null
   fi
 fi
 `,

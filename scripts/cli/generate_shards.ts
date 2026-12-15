@@ -112,7 +112,7 @@ export function parseTargetTokens(
       token = token.slice(1);
     }
 
-    const targetPart = token;
+    const [targetPart] = token.split('@');
 
     const matchedPkgs = new Set<string>();
     if (targetPart.startsWith('type:') || targetPart.startsWith('format:')) {
