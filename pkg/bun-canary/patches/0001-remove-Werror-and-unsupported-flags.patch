@@ -1,0 +1,38 @@
+--- a/scripts/build/flags.ts
++++ b/scripts/build/flags.ts
+@@ -830,8 +830,6 @@
+       "-Werror=sometimes-uninitialized",
+       "-Wno-c++23-lambda-attributes",
+       "-Wno-nullability-completeness",
+-      "-Wno-character-conversion",
+-      "-Werror",
+     ],
+     when: c => c.unix,
+     desc: "Treat most warnings as errors; suppress known-noisy ones",
+--- a/scripts/build/deps/webkit.ts
++++ b/scripts/build/deps/webkit.ts
+@@ -973,7 +973,6 @@
+   "-Wno-tautological-compare",
+   "-Werror=undefined-inline",
+   "-Werror=undefined-internal",
+-  "-Wno-character-conversion",
+ ];
+ 
+ function webkitFlags(wk: WebKitBuild): WebKitFlags {
+@@ -1942,7 +1941,6 @@
+         const attribute = forSize.get(path);
+         const extra = [
+           ...noUnwindTables(path),
+-          ...(attribute !== undefined ? [`-mllvm=-force-attribute=${attribute}`] : []),
+         ];
+         const prefix = aotPrefixOf(path);
+         const bundled = bundledAotSources.get(path);
+@@ -1956,7 +1955,7 @@
+           // (aot/AOT.cmake has the same flags).
+           return {
+             path,
+-            cflags: [...extra, "-Werror=switch", "-Werror=dangling"],
++            cflags: extra,
+             pch: join(JSC, prefix.header),
+             ...(bundled !== undefined && { bundled }),
+           };
