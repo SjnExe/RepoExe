@@ -82,7 +82,7 @@ export interface RecipeDefinition {
   cflags?: string | null;
   cxxflags?: string | null;
   ldflags?: string | null;
-  phases?: Record<string, string>;
+  phases?: Partial<Record<'prepare' | 'configure' | 'make' | 'install' | 'test', string>>;
   vars?: Record<string, string>;
   env?: Record<string, string>;
   toolchains?: Record<string, string>;

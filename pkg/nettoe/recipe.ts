@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'nettoe',
   version: '1.5.1',
-  revision: 1,
+  revision: 2,
   auto_update: false,
   section: 'games',
   interface: 'tui',
@@ -18,6 +18,32 @@ export default defineRecipe({
   build_deps: ['ncurses'],
   deps: ['ncurses'],
   phases: {
+    prepare: `python3 - << 'EOF'
+import glob
+
+guard = """#ifdef __ANDROID__
+#define setuid(x) (0)
+#define setgid(x) (0)
+#define seteuid(x) (0)
+#define setegid(x) (0)
+#endif
+"""
+
+patched_files = 0
+for path in sorted(glob.glob('src/*.c')):
+    with open(path, 'r', encoding='utf-8') as f:
+        src = f.read()
+    # Android seccomp kills setuid/setgid/seteuid/setegid (setresuid/setresgid) with SIGSYS.
+    # Define macros after <unistd.h> so libc prototypes remain intact.
+    if '#include <unistd.h>' in src:
+        src = src.replace('#include <unistd.h>', '#include <unistd.h>\\n' + guard, 1)
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(src)
+        patched_files += 1
+if patched_files == 0:
+    raise SystemExit('Expected #include <unistd.h> in nettoe src/*.c, found none')
+EOF
+`,
     configure: `NDK="\${NDK:-/opt/android-ndk}"
 NDK_BIN="\${NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 case "\${TARGET_ARCH:-aarch64}" in
