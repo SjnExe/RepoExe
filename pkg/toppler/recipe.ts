@@ -4,8 +4,6 @@ export default defineRecipe({
   name: 'toppler',
   version: '1.3',
   revision: 1,
-  auto_update: true,
-  update_strategy: 'git_tag',
   component: 'gui',
   section: 'games',
   interface: 'gui',
@@ -16,7 +14,7 @@ export default defineRecipe({
   homepage: 'https://gitlab.com/roever/toppler',
   maintainer: '@SjnExe',
   build_system: 'custom',
-  source: 'https://gitlab.com/roever/toppler.git#v{version}',
+  source: 'https://deb.debian.org/debian/pool/main/t/toppler/toppler_{version}.orig.tar.bz2',
   build_deps: ['sdl2', 'sdl2-mixer', 'zlib'],
   deps: ['sdl2', 'sdl2-mixer', 'zlib'],
   resources: {
@@ -26,10 +24,7 @@ export default defineRecipe({
   },
   phases: {
     prepare: `sed -i 's/, fname)/, fname.c_str())/g' src/highscore.cc
-sed -i '1i #include <algorithm>' src/decl.cc
-if ! command -v povray >/dev/null 2>&1 || ! env -u PKG_CONFIG_LIBDIR -u PKG_CONFIG_PATH pkg-config --exists zlib sdl2 libpng SDL2_image 2>/dev/null; then
-  sudo apt-get update -qq && sudo apt-get install -y -qq libsdl2-dev libsdl2-image-dev libpng-dev zlib1g-dev povray
-fi
+touch toppler.dat
 `,
     make: `NDK_BIN="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 case "\${TARGET_ARCH:-aarch64}" in
@@ -39,14 +34,10 @@ case "\${TARGET_ARCH:-aarch64}" in
   i686) CXX_BIN="\${NDK_BIN}/i686-linux-android24-clang++" ;;
   *) echo "Unsupported TARGET_ARCH: \${TARGET_ARCH}" >&2; exit 1 ;;
 esac
-PKG_CFLAGS_NATIVE="$(env -u PKG_CONFIG_LIBDIR -u PKG_CONFIG_PATH pkg-config --cflags zlib sdl2 libpng SDL2_image)"
-PKG_LIBS_NATIVE="$(env -u PKG_CONFIG_LIBDIR -u PKG_CONFIG_PATH pkg-config --libs zlib sdl2 libpng SDL2_image)"
 PKG_CONFIG_LIBDIR="\${PREFIX}/lib/pkgconfig" \\
 make -j4 \\
   TARGET_ARCH="" \\
   CXX="\${CXX_BIN}" \\
-  PKG_CFLAGS_NATIVE="\${PKG_CFLAGS_NATIVE}" \\
-  PKG_LIBS_NATIVE="\${PKG_LIBS_NATIVE}" \\
   PREFIX="\${PREFIX}" \\
   BINDIR="\${PREFIX}/bin" \\
   DATADIR="\${PREFIX}/share" \\
