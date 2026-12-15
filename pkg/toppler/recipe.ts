@@ -24,7 +24,7 @@ export default defineRecipe({
   },
   phases: {
     prepare: `sed -i 's/, fname)/, fname.c_str())/g' src/highscore.cc
-sed -i 's/^toppler\\.dat:.*/toppler.dat:/' Makefile
+sed -i 's/^toppler\\.dat:.*/toppler.dat:/; s|^src/po/%.*|src/po/%.po:|' Makefile
 touch toppler.dat
 `,
     make: `NDK_BIN="\${NDK:-/opt/android-ndk}/toolchains/llvm/prebuilt/linux-x86_64/bin"
