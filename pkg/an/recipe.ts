@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'an',
   version: '1.2',
-  revision: 1,
+  revision: 2,
   auto_update: true,
   update_strategy: 'git_tag',
   section: 'games',
@@ -18,6 +18,7 @@ export default defineRecipe({
   source: 'https://salsa.debian.org/pm/an.git#{version}',
   build_deps: ['libicu'],
   deps: ['libicu'],
+  resources: { free_space: true },
   phases: {
     prepare: `set -e
 sed -i "s|/usr/share/dict/words|\${PREFIX}/share/dict/words|g" an.h
