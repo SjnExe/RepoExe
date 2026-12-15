@@ -3,7 +3,7 @@ import { defineRecipe } from '@core/types.ts';
 export default defineRecipe({
   name: 'lolcat',
   version: '1.5',
-  revision: 1,
+  revision: 2,
   auto_update: true,
   update_strategy: 'git_tag',
   section: 'games',
@@ -29,10 +29,10 @@ CC="\${NDK_BIN}/\${CLANG_PREFIX}-clang"
 make -j4 CC="\${CC}" CFLAGS="\${CFLAGS} -std=c11 -Wall -Wextra -O3 -Wno-sign-compare \${LDFLAGS}"
 `,
     install: `install -Dm755 lolcat "\${DESTDIR}\${PREFIX}/bin/lolcat"
-install -Dm755 censor "\${DESTDIR}\${PREFIX}/bin/censor"
+install -Dm755 censor "\${DESTDIR}\${PREFIX}/bin/lolcat-censor"
 if command -v termux-elf-cleaner >/dev/null 2>&1; then
   termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/lolcat" 2>/dev/null || true
-  termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/censor" 2>/dev/null || true
+  termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/lolcat-censor" 2>/dev/null || true
 fi
 `,
     test: `BIN_PATH="$(command -v lolcat 2>/dev/null || true)"

@@ -3,7 +3,7 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'fltk1.3-games',
   version: '1.3.9',
-  revision: 1,
+  revision: 2,
   auto_update: false,
   component: 'gui',
   section: 'games',
@@ -47,12 +47,16 @@ done
 `,
     install: `set -e
 for game in blocks checkers sudoku; do
-  install -Dm755 "build_games/\${game}" "\${DESTDIR}\${PREFIX}/bin/\${game}"
+  dest_name="$game"
+  if [ "$game" = "sudoku" ]; then
+    dest_name="fltk-sudoku"
+  fi
+  install -Dm755 "build_games/\${game}" "\${DESTDIR}\${PREFIX}/bin/\${dest_name}"
   if command -v termux-elf-cleaner >/dev/null 2>&1; then
-    termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/\${game}" 2>/dev/null || true
+    termux-elf-cleaner "\${DESTDIR}\${PREFIX}/bin/\${dest_name}" 2>/dev/null || true
   fi
 done
 `,
-    test: [elfTest('blocks'), elfTest('checkers'), elfTest('sudoku')].join('\n'),
+    test: [elfTest('blocks'), elfTest('checkers'), elfTest('fltk-sudoku')].join('\n'),
   },
 });
