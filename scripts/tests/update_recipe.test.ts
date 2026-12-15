@@ -6,6 +6,7 @@ import {
   updateRecipeContent,
 } from '../cli/update_recipe.ts';
 import { compareSemver, extractSemver } from '../cli/upstream_check.ts';
+import { compareVersions } from '../core/version.ts';
 
 describe('upstream_check and update_recipe', () => {
   it('extracts semver correctly', () => {
@@ -192,5 +193,48 @@ export default defineRecipe({
     expect(res.oldRevision).toBe(0);
     expect(res.newRevision).toBe(1);
     expect(res.updated).toContain("version: '1.2.3',\n  revision: 1,");
+  });
+
+  it('universally updates source ref, source URL, and sha256 when provided', (): void => {
+    const original = `
+export default defineRecipe({
+  name: 'example-pkg',
+  version: '1.4.5-canary.20261214.1',
+  revision: 2,
+  source: 'https://github.com/org/repo.git#83f12580234face85bcb04180216d1dd75602534',
+  sha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+});
+`;
+    const nextSha = '0123456789abcdef0123456789abcdef01234567';
+    const nextHash = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    const updated = updateRecipeContent(original, '1.4.5-canary.20261215.1', {
+      ref: nextSha,
+      sha256: nextHash,
+    });
+    expect(updated).toContain("version: '1.4.5-canary.20261215.1'");
+    expect(updated).toContain('revision: 0,');
+    expect(updated).toContain(`https://github.com/org/repo.git#${nextSha}`);
+    expect(updated).toContain(`sha256: '${nextHash}'`);
+
+    const fullSrc = updateRecipeContent(original, '2.0.0', {
+      source: 'https://example.com/pkg-2.0.0.tar.gz',
+    });
+    expect(fullSrc).toContain("source: 'https://example.com/pkg-2.0.0.tar.gz'");
+  });
+
+  it('compares versions across all supported versioning schemes', (): void => {
+    expect(
+      compareVersions('1.4.5-canary.20261215.1', '1.4.5-canary.20261214.1', 'semver'),
+    ).toBeGreaterThan(0);
+    expect(compareVersions('2026.12.15', '2026.12.14', 'calver')).toBeGreaterThan(0);
+    expect(compareVersions('2026.02', '2026.10', 'calver')).toBeLessThan(0);
+    expect(compareVersions('1.0.0', '1.0.0rc1', 'pep440')).toBeGreaterThan(0);
+    expect(compareVersions('1.0.0.post1', '1.0.0', 'pep440')).toBeGreaterThan(0);
+    expect(compareVersions('1.0.0b2', '1.0.0a9', 'pep440')).toBeGreaterThan(0);
+    expect(compareVersions('1.0~rc1', '1.0', 'dpkg')).toBeLessThan(0);
+    expect(compareVersions('100', '20', 'numeric')).toBeGreaterThan(0);
+    expect(compareVersions('r200', 'r99', 'numeric')).toBeGreaterThan(0);
+    expect(compareVersions('b', 'a', 'lexicographic')).toBeGreaterThan(0);
+    expect(compareVersions('1.2.3.4', '1.2.3.3', 'auto')).toBeGreaterThan(0);
   });
 });

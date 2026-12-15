@@ -71,12 +71,19 @@ jobs:
                 PKG=$(echo "$item" | jq -r '.name')
                 OLD=$(echo "$item" | jq -r '.oldVersion')
                 NEW=$(echo "$item" | jq -r '.newVersion')
-                if ! bun scripts/cli/update_recipe.ts "$PKG" "$NEW"; then
+                REF=$(echo "$item" | jq -r '.ref // empty')
+                SOURCE=$(echo "$item" | jq -r '.source // empty')
+                SHA256=$(echo "$item" | jq -r '.sha256 // empty')
+                UPDATE_ARGS=()
+                [ -n "$REF" ] && UPDATE_ARGS+=(--ref "$REF")
+                [ -n "$SOURCE" ] && UPDATE_ARGS+=(--source "$SOURCE")
+                [ -n "$SHA256" ] && UPDATE_ARGS+=(--sha256 "$SHA256")
+                if ! bun scripts/cli/update_recipe.ts "$PKG" "$NEW" "${UPDATE_ARGS[@]}"; then
                   echo "::warning:: Skipping $PKG ($NEW) in bulk lane: update_recipe.ts failed."
                   git checkout -- "pkg/$PKG/recipe.ts" 2>/dev/null || true
                   continue
                 fi
-                git add "pkg/$PKG/recipe.ts"
+                git add "pkg/$PKG/"
                 UPDATED_COUNT=$((UPDATED_COUNT + 1))
                 BODY_LINES="${BODY_LINES}- \`${PKG}\`: \`${OLD}\` -> \`${NEW}\`\n"
               done < <(jq -c '.[] | select(.heavy == false)' updates.json)
@@ -102,6 +109,9 @@ jobs:
             PKG=$(echo "$item" | jq -r '.name')
             OLD=$(echo "$item" | jq -r '.oldVersion')
             NEW=$(echo "$item" | jq -r '.newVersion')
+            REF=$(echo "$item" | jq -r '.ref // empty')
+            SOURCE=$(echo "$item" | jq -r '.source // empty')
+            SHA256=$(echo "$item" | jq -r '.sha256 // empty')
             BRANCH_NAME="update/heavy-${PKG}-${NEW}"
 
             if git ls-remote --exit-code --heads origin "$BRANCH_NAME" >/dev/null 2>&1 || \
@@ -111,13 +121,17 @@ jobs:
             fi
 
             git checkout -b "$BRANCH_NAME" main
-            if ! bun scripts/cli/update_recipe.ts "$PKG" "$NEW"; then
+            UPDATE_ARGS=()
+            [ -n "$REF" ] && UPDATE_ARGS+=(--ref "$REF")
+            [ -n "$SOURCE" ] && UPDATE_ARGS+=(--source "$SOURCE")
+            [ -n "$SHA256" ] && UPDATE_ARGS+=(--sha256 "$SHA256")
+            if ! bun scripts/cli/update_recipe.ts "$PKG" "$NEW" "${UPDATE_ARGS[@]}"; then
               echo "::warning:: Skipping heavy update for $PKG ($NEW): update_recipe.ts failed."
               git checkout -- "pkg/$PKG/recipe.ts" 2>/dev/null || true
               git checkout main
               continue
             fi
-            git add "pkg/$PKG/recipe.ts"
+            git add "pkg/$PKG/"
             if git diff --cached --quiet; then
               echo "::warning:: No changes produced for heavy package $PKG ($NEW); skipping."
               git checkout main
