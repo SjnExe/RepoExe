@@ -128,7 +128,6 @@ export function defineRecipe(definition: RecipeDefinition): RecipeDefinition {
     component: 'main',
     priority: 'optional',
     formats: ['apt'],
-    resources: { zram: 0, swap: 0, tmpfs: 1 },
     ...(definition.arch === undefined && definition.arches === undefined
       ? { arch: ['aarch64', 'arm', 'x86_64', 'i686'] }
       : {}),

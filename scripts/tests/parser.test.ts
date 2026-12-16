@@ -100,6 +100,21 @@ test('parseRecipe applies heavy_build resource defaults when unspecified', () =>
     expect(r2.resources.swap).toBe(0);
     expect(r2.resources.free_space).toBe(true);
     expect(r2.resources.tmpfs).toBe(2);
+
+    writeFileSync(
+      join(tmp, 'recipe.ts'),
+      `import { defineRecipe } from '${join(process.cwd(), 'scripts/core/types.ts')}';
+export default defineRecipe({
+        name: 'heavy-define-recipe',
+        version: '1.0.0',
+        heavy_build: true,
+      });`,
+    );
+    const r3 = parseRecipe(tmp);
+    expect(r3.resources.zram).toBe(0);
+    expect(r3.resources.swap).toBe(16);
+    expect(r3.resources.free_space).toBe(true);
+    expect(r3.resources.tmpfs).toBe(0);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
