@@ -5,7 +5,7 @@ export default defineRecipe({
   version: '1.4.5-canary.20261214.1',
   revision: 1,
   arch: ['aarch64', 'x86_64'],
-  resources: { zram: 0, swap: 0, tmpfs: 0 },
+  resources: { zram: 0, swap: 16, tmpfs: 0 },
   auto_update: true,
   update_strategy: 'npm',
   update_config: {
