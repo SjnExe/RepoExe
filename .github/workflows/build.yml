@@ -410,9 +410,10 @@ jobs:
             EXTRA_ARGS+=("${BUILD_FORCE}")
           fi
 
+          TMPFS_GB="${{ matrix.tmpfs }}"
           TMPFS_ARGS=()
-          if [ "${{ matrix.tmpfs }}" -gt 0 ] 2>/dev/null; then
-            TMPFS_ARGS=(--tmpfs "/tmp:exec,mode=1777,size=${{ matrix.tmpfs }}g")
+          if [ "${TMPFS_GB}" -gt 0 ] 2>/dev/null; then
+            TMPFS_ARGS=(--tmpfs "/tmp:exec,mode=1777,size=${TMPFS_GB}g")
           fi
 
           rm -f /tmp/build_mem_peak
@@ -555,9 +556,10 @@ jobs:
             EXTRA_ARGS+=("${BUILD_FORCE}")
           fi
 
+          TMPFS_GB="${{ matrix.tmpfs }}"
           TMPFS_ARGS=()
-          if [ "${{ matrix.tmpfs }}" -gt 0 ] 2>/dev/null; then
-            TMPFS_ARGS=(--tmpfs "/tmp:exec,mode=1777,size=${{ matrix.tmpfs }}g")
+          if [ "${TMPFS_GB}" -gt 0 ] 2>/dev/null; then
+            TMPFS_ARGS=(--tmpfs "/tmp:exec,mode=1777,size=${TMPFS_GB}g")
           fi
 
           TEST_FAILED=0
