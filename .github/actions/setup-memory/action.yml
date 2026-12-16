@@ -12,7 +12,7 @@ inputs:
   algorithm:
     description: 'Compression algorithm for zram'
     required: false
-    default: 'zstd'
+    default: 'lz4'
 
 runs:
   using: 'composite'
