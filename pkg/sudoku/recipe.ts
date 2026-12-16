@@ -2,7 +2,7 @@ import { defineRecipe } from '@core/types.ts';
 
 export default defineRecipe({
   name: 'sudoku',
-  epoch: '1',
+  epoch: 1,
   version: '1.0.5',
   revision: 0,
   auto_update: true,
