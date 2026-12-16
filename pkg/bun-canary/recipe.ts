@@ -3,10 +3,10 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 export default defineRecipe({
   name: 'bun-canary',
   version: '1.4.5-canary.20261214.1',
-  revision: 1,
+  revision: 2,
   arch: ['aarch64', 'x86_64'],
   heavy_build: true,
-  resources: { zram: 0, swap: 16, tmpfs: 0, free_space: true },
+  resources: { zram: 16, swap: 0, tmpfs: 0, free_space: true },
   auto_update: true,
   update_strategy: 'npm',
   update_config: {
