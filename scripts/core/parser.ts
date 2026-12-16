@@ -205,11 +205,11 @@ export function normalizeRecipe(rawData: RecipeDefinition, pkgDir?: string): Pac
 
   const isHeavy = Boolean(rawData.heavy_build ?? false);
   const resources: ResourceConfig = {
-    zram: rawData.resources?.zram !== undefined ? Number(rawData.resources.zram) : isHeavy ? 4 : 0,
-    swap: rawData.resources?.swap !== undefined ? Number(rawData.resources.swap) : isHeavy ? 8 : 0,
+    zram: rawData.resources?.zram !== undefined ? Number(rawData.resources.zram) : 0,
+    swap: rawData.resources?.swap !== undefined ? Number(rawData.resources.swap) : isHeavy ? 16 : 0,
     free_space:
       rawData.resources?.free_space !== undefined ? Boolean(rawData.resources.free_space) : isHeavy,
-    tmpfs: Math.max(0, Math.min(6, Number(rawData.resources?.tmpfs ?? (isHeavy ? 6 : 4)))),
+    tmpfs: Math.max(0, Math.min(6, Number(rawData.resources?.tmpfs ?? (isHeavy ? 0 : 2)))),
   };
 
   const canonicalizeArch = (s: string): string => {
