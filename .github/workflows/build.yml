@@ -410,6 +410,39 @@ jobs:
             EXTRA_ARGS+=("${BUILD_FORCE}")
           fi
 
+          TMPFS_GB="${{ matrix.tmpfs }}"
+          TMPFS_ARGS=()
+          if [ "${TMPFS_GB}" -gt 0 ] 2>/dev/null; then
+            TMPFS_ARGS=(--tmpfs "/tmp:exec,mode=1777,size=${TMPFS_GB}g")
+          fi
+
+          rm -f /tmp/build_mem_peak
+          (
+            MAX_USED=0; MAX_SWAP=0; MAX_ANON=0; MAX_CACHE=0
+            while true; do
+              eval "$(awk '
+                /^MemTotal:/ {mt=$2}
+                /^MemAvailable:/ {ma=$2}
+                /^SwapTotal:/ {st=$2}
+                /^SwapFree:/ {sf=$2}
+                /^AnonPages:/ {ap=$2}
+                /^Cached:/ {ca=$2}
+                END {
+                  printf "CUR_USED=%d CUR_SWAP=%d CUR_ANON=%d CUR_CACHE=%d",
+                    (mt-ma)*1024, (st-sf)*1024, ap*1024, ca*1024
+                }' /proc/meminfo 2>/dev/null)"
+              [ "${CUR_USED:-0}" -gt "$MAX_USED" ] && MAX_USED="$CUR_USED"
+              [ "${CUR_SWAP:-0}" -gt "$MAX_SWAP" ] && MAX_SWAP="$CUR_SWAP"
+              [ "${CUR_ANON:-0}" -gt "$MAX_ANON" ] && MAX_ANON="$CUR_ANON"
+              [ "${CUR_CACHE:-0}" -gt "$MAX_CACHE" ] && MAX_CACHE="$CUR_CACHE"
+              printf 'PEAK_USED=%s\nPEAK_SWAP=%s\nPEAK_ANON=%s\nPEAK_CACHE=%s\n' \
+                "$MAX_USED" "$MAX_SWAP" "$MAX_ANON" "$MAX_CACHE" > /tmp/build_mem_peak
+              sleep 1
+            done
+          ) &
+          MEM_MON_PID=$!
+          trap 'kill "$MEM_MON_PID" 2>/dev/null || true' EXIT
+
           BUILD_FAILED=0
           for p in "${PKG_LIST[@]}"; do
             PKG_LOG="build_logs/${p}_${TARGET_ARCH}.log"
@@ -417,7 +450,7 @@ jobs:
             echo "--- Compiling & Packing ${p} [${TARGET_ARCH}] ---" | tee -a "${PKG_LOG}"
             if ! docker run --rm --init \
               --volume /var/run/docker.sock:/var/run/docker.sock \
-              --tmpfs /tmp:exec,mode=1777,size=${{ matrix.tmpfs }}g \
+              "${TMPFS_ARGS[@]}" \
               --volume "${{ github.workspace }}:/home/builder/RepoExe" \
               --workdir /home/builder/RepoExe \
               --env GH_TOKEN="${GH_TOKEN}" \
@@ -440,6 +473,8 @@ jobs:
             fi
             rm -rf "build/build_${p}/src" 2>/dev/null || true
           done
+          kill "$MEM_MON_PID" 2>/dev/null || true
+          wait "$MEM_MON_PID" 2>/dev/null || true
           if [ "${BUILD_FAILED}" -ne 0 ]; then
             exit 1
           fi
@@ -451,36 +486,25 @@ jobs:
           SWAP_STR="N/A"
           RSS_STR="N/A"
           CACHE_STR="N/A"
-          CG_DIR="/sys/fs/cgroup$(awk -F: '$2=="" || $2=="{systemd}" {print $3}' /proc/self/cgroup 2>/dev/null)"
-          [ -d "$CG_DIR" ] || CG_DIR="/sys/fs/cgroup"
+          OOM_STR="None"
           TOTAL_RAM_BYTES="$(grep MemTotal /proc/meminfo 2>/dev/null | awk '{print $2 * 1024}' || echo 17179869184)"
 
-          if [ -f "$CG_DIR/memory.peak" ]; then
-            BYTES="$(cat "$CG_DIR/memory.peak" 2>/dev/null || echo 0)"
-            if [ "$BYTES" -gt 0 ] 2>/dev/null; then
-              RAM_STR="$(awk -v b="$BYTES" -v t="$TOTAL_RAM_BYTES" 'BEGIN {printf "%.2f GB (%.1f%% of host)", b/1073741824, (b/t)*100}')"
-            fi
-          elif [ -f "/sys/fs/cgroup/memory/memory.max_usage_in_bytes" ]; then
-            BYTES="$(cat "/sys/fs/cgroup/memory/memory.max_usage_in_bytes" 2>/dev/null || echo 0)"
-            if [ "$BYTES" -gt 0 ] 2>/dev/null; then
-              RAM_STR="$(awk -v b="$BYTES" -v t="$TOTAL_RAM_BYTES" 'BEGIN {printf "%.2f GB (%.1f%% of host)", b/1073741824, (b/t)*100}')"
-            fi
-          fi
-
-          if [ -f "$CG_DIR/memory.swap.peak" ]; then
-            SBYTES="$(cat "$CG_DIR/memory.swap.peak" 2>/dev/null || echo 0)"
-            if [ "$SBYTES" -gt 0 ] 2>/dev/null; then
-              SWAP_STR="$(awk -v b="$SBYTES" 'BEGIN {printf "%.2f GB (%d bytes)", b/1073741824, b}')"
+          if [ -f /tmp/build_mem_peak ]; then
+            # shellcheck disable=SC1091
+            . /tmp/build_mem_peak
+            [ "${PEAK_USED:-0}" -gt 0 ] 2>/dev/null && RAM_STR="$(awk -v b="$PEAK_USED" -v t="$TOTAL_RAM_BYTES" 'BEGIN {printf "%.2f GB (%.1f%% of host)", b/1073741824, (b/t)*100}')"
+            if [ "${PEAK_SWAP:-0}" -gt 0 ] 2>/dev/null; then
+              SWAP_STR="$(awk -v b="$PEAK_SWAP" 'BEGIN {printf "%.2f GB (%d bytes)", b/1073741824, b}')"
             else
               SWAP_STR="0.00 GB (0 bytes)"
             fi
+            [ "${PEAK_ANON:-0}" -gt 0 ] 2>/dev/null && RSS_STR="$(awk -v b="$PEAK_ANON" 'BEGIN {printf "%.2f GB", b/1073741824}')"
+            [ "${PEAK_CACHE:-0}" -gt 0 ] 2>/dev/null && CACHE_STR="$(awk -v b="$PEAK_CACHE" 'BEGIN {printf "%.2f GB", b/1073741824}')"
           fi
 
-          if [ -f "$CG_DIR/memory.stat" ]; then
-            ANON="$(grep -E '^anon ' "$CG_DIR/memory.stat" | awk '{print $2}' || echo 0)"
-            FILE_CACHE="$(grep -E '^file ' "$CG_DIR/memory.stat" | awk '{print $2}' || echo 0)"
-            [ "$ANON" -gt 0 ] 2>/dev/null && RSS_STR="$(awk -v b="$ANON" 'BEGIN {printf "%.2f GB", b/1073741824}')"
-            [ "$FILE_CACHE" -gt 0 ] 2>/dev/null && CACHE_STR="$(awk -v b="$FILE_CACHE" 'BEGIN {printf "%.2f GB", b/1073741824}')"
+          OOM_LINES="$(sudo dmesg 2>/dev/null | grep -iE 'Out of memory: Killed process|oom-kill' | tail -n 3 || true)"
+          if [ -n "$OOM_LINES" ]; then
+            OOM_STR="YES (kernel OOM killer triggered)"
           fi
 
           {
@@ -491,6 +515,13 @@ jobs:
             echo "| **Peak Swap / ZRAM** | \`${SWAP_STR}\` | ${{ matrix.swap }}GB Swap / ${{ matrix.zram }}GB ZRAM |"
             echo "| **Anonymous RSS** | \`${RSS_STR}\` | Working Set |"
             echo "| **Page Cache / tmpfs** | \`${CACHE_STR}\` | ${{ matrix.tmpfs }}GB tmpfs Max |"
+            echo "| **OOM Killer** | \`${OOM_STR}\` | - |"
+            if [ -n "$OOM_LINES" ]; then
+              echo ""
+              echo '```'
+              echo "$OOM_LINES"
+              echo '```'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Termux Docker Smoke Test
@@ -525,6 +556,12 @@ jobs:
             EXTRA_ARGS+=("${BUILD_FORCE}")
           fi
 
+          TMPFS_GB="${{ matrix.tmpfs }}"
+          TMPFS_ARGS=()
+          if [ "${TMPFS_GB}" -gt 0 ] 2>/dev/null; then
+            TMPFS_ARGS=(--tmpfs "/tmp:exec,mode=1777,size=${TMPFS_GB}g")
+          fi
+
           TEST_FAILED=0
           for p in "${PKG_LIST[@]}"; do
             PKG_LOG="build_logs/${p}_${TARGET_ARCH}.log"
@@ -532,7 +569,7 @@ jobs:
             echo "--- Smoke Testing ${p} [${TARGET_ARCH}] ---" | tee -a "${PKG_LOG}"
             if ! docker run --rm --init \
               --volume /var/run/docker.sock:/var/run/docker.sock \
-              --tmpfs /tmp:exec,mode=1777,size=${{ matrix.tmpfs }}g \
+              "${TMPFS_ARGS[@]}" \
               --volume "${{ github.workspace }}:/home/builder/RepoExe" \
               --workdir /home/builder/RepoExe \
               --env GH_TOKEN="${GH_TOKEN}" \
