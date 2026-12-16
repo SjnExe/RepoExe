@@ -12,7 +12,7 @@ inputs:
   algorithm:
     description: 'Compression algorithm for zram'
     required: false
-    default: 'lz4'
+    default: 'lzo-rle'
 
 runs:
   using: 'composite'
@@ -68,14 +68,19 @@ runs:
           echo "✓ Successfully activated disk swap (${SWAP_GB}GB at ${SWAPFILE})"
         fi
 
-        if [ "$ZRAM_GB" -gt 0 ] || [ "$SWAP_GB" -gt 0 ]; then
-          SWAPPINESS=100
-          [ "$ZRAM_GB" -gt 0 ] && SWAPPINESS=180
-          sudo sysctl -w vm.page-cluster=0 vm.swappiness="$SWAPPINESS" vm.watermark_boost_factor=0 vm.watermark_scale_factor=125 >/dev/null 2>&1 || true
-          echo "✓ Applied kernel memory tuning (page-cluster=0, swappiness=${SWAPPINESS}, watermark_boost=0, watermark_scale=125)"
+        if [ "$ZRAM_GB" -gt 0 ]; then
+          sudo sysctl -w vm.page-cluster=0 vm.swappiness=180 vm.watermark_boost_factor=0 vm.watermark_scale_factor=125 >/dev/null 2>&1 || true
+          echo "✓ Applied zram/hybrid kernel tuning (page-cluster=0, swappiness=180, watermark_boost=0, watermark_scale=125)"
+        elif [ "$SWAP_GB" -gt 0 ]; then
+          sudo sysctl -w vm.page-cluster=3 vm.swappiness=10 vm.vfs_cache_pressure=200 vm.watermark_boost_factor=0 vm.watermark_scale_factor=50 >/dev/null 2>&1 || true
+          echo "✓ Applied disk-swap kernel tuning (page-cluster=3, swappiness=10, vfs_cache_pressure=200, watermark_boost=0, watermark_scale=50)"
         fi
+
+        echo "CPU: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | xargs || true)"
+        swapon --show || true
 
         echo "### 🛠️ Initial Memory & Swap Allocation" >> $GITHUB_STEP_SUMMARY
         echo '```' >> $GITHUB_STEP_SUMMARY
         free -h >> $GITHUB_STEP_SUMMARY
+        swapon --show >> $GITHUB_STEP_SUMMARY || true
         echo '```' >> $GITHUB_STEP_SUMMARY
