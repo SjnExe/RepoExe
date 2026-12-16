@@ -2,8 +2,9 @@ import { defineRecipe } from '@core/types.ts';
 
 export default defineRecipe({
   name: 'sudoku',
+  epoch: '1'
   version: '1.0.5',
-  revision: 1,
+  revision: 0,
   auto_update: true,
   update_strategy: 'git_tag',
   section: 'games',
