@@ -1,0 +1,20 @@
+--- a/scripts/build/flags.ts
++++ b/scripts/build/flags.ts
+@@ -618,7 +618,7 @@
+     // ThinLTO graph with cross-module importing across C++/Rust/JSC
+     // boundaries. All platforms now use ThinLTO (the linux JSC ThinLTO
+     // miscompile was fixed in the WebKit prebuilt).
+-    flag: "-flto=thin",
++    flag: "-flto=full",
+     when: c => c.unix && c.lto,
+     desc: "Thin link-time optimization",
+   },
+@@ -1046,7 +1046,7 @@
+     desc: "Enable index-based whole-program devirtualization at link time (lld ELF)",
+   },
+   {
+-    flag: ["-flto=thin", "-fwhole-program-vtables", "-fforce-emit-vtables"],
++    flag: ["-flto=full", "-fwhole-program-vtables", "-fforce-emit-vtables"],
+     when: c => c.unix && c.lto,
+     desc: "LTO at link time (matches compile-side -flto=thin)",
+   },
