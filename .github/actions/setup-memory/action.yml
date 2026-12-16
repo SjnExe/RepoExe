@@ -32,10 +32,15 @@ runs:
             sudo modprobe zram 2>/dev/null || true
           fi
 
-          if sudo zramctl --find --algorithm ${{ inputs.algorithm }} --size "${ZRAM_GB}G" 2>/dev/null; then
-            sudo mkswap /dev/zram0 || true
-            sudo swapon --discard --priority 32767 /dev/zram0 || true
-            echo "✓ Successfully activated zram0 (${ZRAM_GB}GB)"
+          ZRAM_DEV=""
+          if ZRAM_DEV="$(sudo zramctl --find --algorithm "${{ inputs.algorithm }}" --size "${ZRAM_GB}G" 2>/dev/null)" && [ -n "$ZRAM_DEV" ]; then
+            if sudo mkswap "$ZRAM_DEV" && sudo swapon --discard --priority 32767 "$ZRAM_DEV"; then
+              echo "✓ Successfully activated $ZRAM_DEV (${ZRAM_GB}GB, ${{ inputs.algorithm }})"
+            else
+              echo "Notice: Failed to activate $ZRAM_DEV, falling back to disk swap..."
+              sudo zramctl --reset "$ZRAM_DEV" 2>/dev/null || true
+              SWAP_GB=$((SWAP_GB + ZRAM_GB))
+            fi
           else
             echo "Notice: Could not initialize zramctl device, falling back to disk swap..."
             SWAP_GB=$((SWAP_GB + ZRAM_GB))
@@ -46,7 +51,11 @@ runs:
           echo "⚡ Configuring ${SWAP_GB}GB disk swap file..."
           SWAPFILE="/swapfile_${SWAP_GB}G"
           if [ ! -f "$SWAPFILE" ]; then
-            sudo fallocate -l "${SWAP_GB}G" "$SWAPFILE" || sudo dd if=/dev/zero of="$SWAPFILE" bs=1M count=$((SWAP_GB * 1024))
+            if ! sudo fallocate -l "${SWAP_GB}G" "$SWAPFILE" 2>/dev/null; then
+              echo "Notice: Waiting for background free-space cleanup before retrying swap allocation..."
+              sleep 5
+              sudo fallocate -l "${SWAP_GB}G" "$SWAPFILE" || sudo dd if=/dev/zero of="$SWAPFILE" bs=1M count=$((SWAP_GB * 1024))
+            fi
             sudo chmod 600 "$SWAPFILE"
             sudo mkswap "$SWAPFILE"
           fi
