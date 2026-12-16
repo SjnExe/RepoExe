@@ -12,7 +12,7 @@ inputs:
   algorithm:
     description: 'Compression algorithm for zram'
     required: false
-    default: 'zstd'
+    default: 'lz4'
 
 runs:
   using: 'composite'
@@ -48,8 +48,13 @@ runs:
         fi
 
         if [ "$SWAP_GB" -gt 0 ]; then
-          echo "⚡ Configuring ${SWAP_GB}GB disk swap file..."
-          SWAPFILE="/swapfile_${SWAP_GB}G"
+          SWAP_DIR=""
+          MNT_AVAIL_GB="$(df -BG --output=avail /mnt 2>/dev/null | tail -n 1 | tr -dc '0-9' || echo 0)"
+          if [ -d /mnt ] && [ "${MNT_AVAIL_GB:-0}" -ge $((SWAP_GB + 2)) ]; then
+            SWAP_DIR="/mnt"
+          fi
+          SWAPFILE="${SWAP_DIR}/swapfile_${SWAP_GB}G"
+          echo "⚡ Configuring ${SWAP_GB}GB disk swap file at ${SWAPFILE}..."
           if [ ! -f "$SWAPFILE" ]; then
             if ! sudo fallocate -l "${SWAP_GB}G" "$SWAPFILE" 2>/dev/null; then
               echo "Notice: Waiting for background free-space cleanup before retrying swap allocation..."
@@ -60,7 +65,14 @@ runs:
             sudo mkswap "$SWAPFILE"
           fi
           sudo swapon -p 10 "$SWAPFILE" || true
-          echo "✓ Successfully activated disk swap (${SWAP_GB}GB)"
+          echo "✓ Successfully activated disk swap (${SWAP_GB}GB at ${SWAPFILE})"
+        fi
+
+        if [ "$ZRAM_GB" -gt 0 ] || [ "$SWAP_GB" -gt 0 ]; then
+          SWAPPINESS=100
+          [ "$ZRAM_GB" -gt 0 ] && SWAPPINESS=180
+          sudo sysctl -w vm.page-cluster=0 vm.swappiness="$SWAPPINESS" vm.watermark_boost_factor=0 vm.watermark_scale_factor=125 >/dev/null 2>&1 || true
+          echo "✓ Applied kernel memory tuning (page-cluster=0, swappiness=${SWAPPINESS}, watermark_boost=0, watermark_scale=125)"
         fi
 
         echo "### 🛠️ Initial Memory & Swap Allocation" >> $GITHUB_STEP_SUMMARY
