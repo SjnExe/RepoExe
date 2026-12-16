@@ -13,7 +13,7 @@ export default defineRecipe({
     'Console-based Sudoku board generator and solver\n Interactive ncurses Sudoku game with hints, board generation, and solving.',
   license: 'Unlicense',
   homepage: 'https://github.com/cinemast/sudoku',
-  maintainer: '@SjnExe',
+  maintainer: '@SjnExe test',
   build_system: 'make',
   source: 'https://github.com/cinemast/sudoku.git#v{version}',
   build_deps: ['ncurses'],
