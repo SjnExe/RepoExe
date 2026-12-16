@@ -5,6 +5,7 @@ on:
     branches:
       - main
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     branches:
       - main
   workflow_dispatch:
@@ -44,6 +45,7 @@ permissions:
 jobs:
   generate-matrix:
     name: Matrix
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -137,6 +139,7 @@ jobs:
 
   lint-audit:
     name: Lint & Code Quality Audit
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -177,6 +180,7 @@ jobs:
 
   test-suite:
     name: Bun Unit Test Suite
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -768,7 +772,7 @@ jobs:
   build-gate:
     name: Build Verification
     needs: [generate-matrix, lint-audit, test-suite, upload-test, build]
-    if: always()
+    if: always() && github.event.action != 'closed'
     runs-on: ubuntu-latest
     permissions:
       contents: read
