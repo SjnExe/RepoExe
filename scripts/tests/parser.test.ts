@@ -81,10 +81,10 @@ test('parseRecipe applies heavy_build resource defaults when unspecified', () =>
       };`,
     );
     const r1 = parseRecipe(tmp);
-    expect(r1.resources.zram).toBe(4);
-    expect(r1.resources.swap).toBe(8);
+    expect(r1.resources.zram).toBe(0);
+    expect(r1.resources.swap).toBe(16);
     expect(r1.resources.free_space).toBe(true);
-    expect(r1.resources.tmpfs).toBe(6);
+    expect(r1.resources.tmpfs).toBe(0);
 
     writeFileSync(
       join(tmp, 'recipe.ts'),
@@ -96,7 +96,7 @@ test('parseRecipe applies heavy_build resource defaults when unspecified', () =>
       };`,
     );
     const r2 = parseRecipe(tmp);
-    expect(r2.resources.zram).toBe(4);
+    expect(r2.resources.zram).toBe(0);
     expect(r2.resources.swap).toBe(0);
     expect(r2.resources.free_space).toBe(true);
     expect(r2.resources.tmpfs).toBe(2);

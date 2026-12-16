@@ -264,4 +264,59 @@ describe('Matrix Shards & Concurrency Optimization (scripts/cli/generate_shards.
     expect(allAtAllTokens.length).toBeGreaterThan(0);
     expect(parseTargetTokens('repoexe@aarch64', dag, 'pkg')).toEqual(['repoexe']);
   });
+
+  test('auto-enables free_space for light batches with >= 4 packages and isolates dep chains from LPT', async (): Promise<void> => {
+    const dag = new DependencyGraph('pkg');
+    dag.registerRecipe(
+      createRecipe({ name: 'dep-a', version: '1.0.0', arches: ['aarch64'], deps: [] }),
+    );
+    dag.registerRecipe(
+      createRecipe({ name: 'dep-b', version: '1.0.0', arches: ['aarch64'], deps: ['dep-a'] }),
+    );
+    for (let i = 0; i < 6; i++) {
+      dag.registerRecipe(
+        createRecipe({ name: `indep-${i}`, version: '1.0.0', arches: ['aarch64'], deps: [] }),
+      );
+    }
+
+    const timings = new Map<string, Record<string, number>>([
+      ['dep-a', { aarch64: 20 }],
+      ['dep-b', { aarch64: 20 }],
+      ['indep-0', { aarch64: 300 }],
+      ['indep-1', { aarch64: 300 }],
+      ['indep-2', { aarch64: 40 }],
+      ['indep-3', { aarch64: 40 }],
+      ['indep-4', { aarch64: 40 }],
+      ['indep-5', { aarch64: 40 }],
+    ]);
+
+    // 1. Single-slot batch of 8 light packages should auto-enable free_space
+    const singleShard = await buildMatrixLayer(
+      ['dep-a', 'dep-b', 'indep-0', 'indep-1', 'indep-2', 'indep-3', 'indep-4', 'indep-5'],
+      'pkg',
+      dag,
+      true,
+      1,
+      timings,
+    );
+    expect(singleShard).toHaveLength(1);
+    expect(singleShard[0].free_space).toBe(true);
+
+    // 2. Multi-slot: dep-a + dep-b stay ordered in their own shard, while indep-0 and indep-1
+    //    are spread across separate LPT shards rather than lumped together
+    const multiShards = await buildMatrixLayer(
+      ['dep-a', 'dep-b', 'indep-0', 'indep-1', 'indep-2', 'indep-3', 'indep-4', 'indep-5'],
+      'pkg',
+      dag,
+      true,
+      3,
+      timings,
+    );
+    expect(multiShards).toHaveLength(3);
+    const depShard = multiShards.find((s) => s.packages.includes('dep-a'));
+    expect(depShard?.packages).toBe('dep-a dep-b');
+    const shardWithIndep0 = multiShards.find((s) => s.packages.includes('indep-0'));
+    const shardWithIndep1 = multiShards.find((s) => s.packages.includes('indep-1'));
+    expect(shardWithIndep0).not.toBe(shardWithIndep1);
+  });
 });

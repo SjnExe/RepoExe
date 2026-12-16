@@ -272,7 +272,7 @@ export async function buildMatrixLayer(
       let maxZram = Number(r.resources?.zram ?? 0);
       let maxSwap = Number(r.resources?.swap ?? 0);
       let maxFreeSpace = Boolean(r.resources?.free_space ?? false);
-      let maxTmpfs = Math.min(6, Number(r.resources?.tmpfs ?? 4));
+      let maxTmpfs = Math.min(6, Number(r.resources?.tmpfs ?? 2));
 
       const buildDepClauses = parseDependencyList(r.build_deps || []);
       const cleanBuildDeps = extractAllPackageNames(buildDepClauses);
@@ -283,7 +283,7 @@ export async function buildMatrixLayer(
           maxZram = Math.max(maxZram, Number(dr.resources.zram ?? 0));
           maxSwap = Math.max(maxSwap, Number(dr.resources.swap ?? 0));
           maxFreeSpace = maxFreeSpace || Boolean(dr.resources.free_space ?? false);
-          maxTmpfs = Math.max(maxTmpfs, Math.min(6, Number(dr.resources.tmpfs ?? 4)));
+          maxTmpfs = Math.max(maxTmpfs, Math.min(6, Number(dr.resources.tmpfs ?? 2)));
         }
       }
 
@@ -416,38 +416,37 @@ export async function buildMatrixLayer(
   for (const [key, group] of lightGroups) {
     const slots = Math.min(group.length, groupSlotAlloc.get(key) ?? 1);
     const pkgSetInGroup = new Set(group.map((c) => c.pkg));
-    const hasInternalDeps = group.some((c) => {
-      const dependents = dag.getDependents(c.pkg);
-      for (const d of dependents) {
+    const depPkgsInGroup = new Set<string>();
+    for (const c of group) {
+      for (const d of dag.getDependents(c.pkg)) {
         if (d !== c.pkg && pkgSetInGroup.has(d)) {
-          return true;
+          depPkgsInGroup.add(c.pkg);
+          depPkgsInGroup.add(d);
         }
       }
-      return false;
-    });
+    }
 
-    let batches: Candidate[][];
-    if (slots <= 1) {
-      group.sort((a, b) => a.priority - b.priority);
-      batches = [group];
-    } else if (hasInternalDeps) {
-      // Preserve topological order across balanced duration chunks when intra-group dependencies exist
-      group.sort((a, b) => a.priority - b.priority);
-      const targetChunkDur = (groupTotalDuration.get(key) || 1) / slots;
-      batches = [];
+    const chunkTopological = (items: Candidate[], bucketCount: number): Candidate[][] => {
+      const ordered = [...items].sort((a, b) => a.priority - b.priority);
+      if (bucketCount <= 1) {
+        return [ordered];
+      }
+      const totalDur = ordered.reduce((sum, c) => sum + c.estimatedDurationSec, 0) || 1;
+      const targetChunkDur = totalDur / bucketCount;
+      const result: Candidate[][] = [];
       let currentBatch: Candidate[] = [];
       let currentDur = 0;
-      for (let i = 0; i < group.length; i++) {
-        const cand = group[i];
-        const remainingItems = group.length - i;
-        const remainingBuckets = slots - batches.length;
+      for (let i = 0; i < ordered.length; i++) {
+        const cand = ordered[i];
+        const remainingItems = ordered.length - i;
+        const remainingBuckets = bucketCount - result.length;
         if (
           currentBatch.length > 0 &&
           remainingBuckets > 1 &&
           currentDur + cand.estimatedDurationSec > targetChunkDur &&
           remainingItems >= remainingBuckets
         ) {
-          batches.push(currentBatch);
+          result.push(currentBatch);
           currentBatch = [];
           currentDur = 0;
         }
@@ -455,27 +454,47 @@ export async function buildMatrixLayer(
         currentDur += cand.estimatedDurationSec;
       }
       if (currentBatch.length > 0) {
-        batches.push(currentBatch);
+        result.push(currentBatch);
       }
-    } else {
-      // Longest Processing Time First (LPT) bin-packing for independent packages
-      const sorted = [...group].sort((a, b) => b.estimatedDurationSec - a.estimatedDurationSec);
+      return result;
+    };
+
+    const packLpt = (items: Candidate[], bucketCount: number): Candidate[][] => {
+      const sorted = [...items].sort((a, b) => b.estimatedDurationSec - a.estimatedDurationSec);
       const bins: Array<{ items: Candidate[]; totalDur: number }> = Array.from(
-        { length: slots },
-        () => ({
-          items: [],
-          totalDur: 0,
-        }),
+        { length: Math.min(items.length, Math.max(1, bucketCount)) },
+        () => ({ items: [], totalDur: 0 }),
       );
       for (const cand of sorted) {
         bins.sort((a, b) => a.totalDur - b.totalDur);
         bins[0].items.push(cand);
         bins[0].totalDur += cand.estimatedDurationSec;
       }
-      batches = bins
+      return bins
         .map((b) => b.items)
         .filter((b) => b.length > 0)
         .map((b) => b.sort((x, y) => x.priority - y.priority));
+    };
+
+    let batches: Candidate[][];
+    if (slots <= 1) {
+      batches = chunkTopological(group, 1);
+    } else if (depPkgsInGroup.size === 0) {
+      batches = packLpt(group, slots);
+    } else if (depPkgsInGroup.size === group.length) {
+      batches = chunkTopological(group, slots);
+    } else {
+      const depGroup = group.filter((c) => depPkgsInGroup.has(c.pkg));
+      const indepGroup = group.filter((c) => !depPkgsInGroup.has(c.pkg));
+      const depDur = depGroup.reduce((sum, c) => sum + c.estimatedDurationSec, 0);
+      const totalDur = groupTotalDuration.get(key) || 1;
+      const depSlots = Math.max(
+        1,
+        Math.min(depGroup.length, slots - 1, Math.round((depDur / totalDur) * slots)),
+      );
+      const depBatches = chunkTopological(depGroup, depSlots);
+      const indepSlots = Math.max(1, slots - depBatches.length);
+      batches = [...depBatches, ...packLpt(indepGroup, indepSlots)];
     }
 
     for (const [batchIdx, batch] of batches.entries()) {
@@ -498,7 +517,7 @@ export async function buildMatrixLayer(
           : 'custom',
         zram: Math.max(...batch.map((b) => b.zram)),
         swap: Math.max(...batch.map((b) => b.swap)),
-        free_space: batch.some((b) => b.freeSpace),
+        free_space: pkgs.length >= 4 || batch.some((b) => b.freeSpace),
         tmpfs: Math.max(...batch.map((b) => b.tmpfs)),
         force: batch.some((b) => b.force),
         is_indep: first.isArchAll,
