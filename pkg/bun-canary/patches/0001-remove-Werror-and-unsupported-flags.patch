@@ -19,14 +19,6 @@
  ];
  
  function webkitFlags(wk: WebKitBuild): WebKitFlags {
-@@ -1942,7 +1941,6 @@
-         const attribute = forSize.get(path);
-         const extra = [
-           ...noUnwindTables(path),
--          ...(attribute !== undefined ? [`-mllvm=-force-attribute=${attribute}`] : []),
-         ];
-         const prefix = aotPrefixOf(path);
-         const bundled = bundledAotSources.get(path);
 @@ -1956,7 +1955,7 @@
            // (aot/AOT.cmake has the same flags).
            return {
