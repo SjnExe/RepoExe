@@ -1,0 +1,44 @@
+--- a/game/ffmpeg.cc
++++ b/game/ffmpeg.cc
+@@ -27,6 +27,7 @@
+ #include <libavutil/opt.h>
+ #include <libavutil/mathematics.h>
+ #include <libavutil/error.h>
++#include <libavutil/channel_layout.h>
+ }
+ 
+ #define AUDIO_CHANNELS 2
+@@ -290,8 +291,23 @@
+ 		// setup resampler
+ 		m_resampleContext.reset(swr_alloc());
+ 		if (!m_resampleContext) throw std::runtime_error("Cannot create resampling context");
++#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(57, 28, 100)
++		AVChannelLayout inLayout{};
++		AVChannelLayout outLayout{};
++		av_channel_layout_default(&outLayout, AUDIO_CHANNELS);
++		if (m_codecContext->ch_layout.order != AV_CHANNEL_ORDER_UNSPEC) {
++			av_channel_layout_copy(&inLayout, &m_codecContext->ch_layout);
++		} else {
++			av_channel_layout_default(&inLayout, m_codecContext->ch_layout.nb_channels);
++		}
++		av_opt_set_chlayout(m_resampleContext.get(), "in_chlayout", &inLayout, 0);
++		av_opt_set_chlayout(m_resampleContext.get(), "out_chlayout", &outLayout, 0);
++		av_channel_layout_uninit(&inLayout);
++		av_channel_layout_uninit(&outLayout);
++#else
+ 		av_opt_set_int(m_resampleContext.get(), "in_channel_layout", m_codecContext->channel_layout ? static_cast<std::int64_t>(m_codecContext->channel_layout) : av_get_default_channel_layout(m_codecContext->channels), 0);
+ 		av_opt_set_int(m_resampleContext.get(), "out_channel_layout", av_get_default_channel_layout(AUDIO_CHANNELS), 0);
++#endif
+ 		av_opt_set_int(m_resampleContext.get(), "in_sample_rate", m_codecContext->sample_rate, 0);
+ 		av_opt_set_int(m_resampleContext.get(), "out_sample_rate", static_cast<int>(m_rate), 0);
+ 		av_opt_set_int(m_resampleContext.get(), "in_sample_fmt", m_codecContext->sample_fmt, 0);
+@@ -306,7 +322,9 @@
+ }
+ void FFmpeg::avcodec_free_context(AVCodecContext *avctx) {
+ 	if (avctx == nullptr) return;
++#if LIBAVCODEC_VERSION_INT < AV_VERSION_INT(61, 0, 0)
+ 	avcodec_close(avctx);
++#endif
+ 	::avcodec_free_context(&avctx);
+ }
+ 
