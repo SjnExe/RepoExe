@@ -2,8 +2,8 @@ import { defineRecipe, elfTest } from '@core/types.ts';
 
 export default defineRecipe({
   name: 'tanglet',
-  version: '1.6.9',
-  revision: 1,
+  version: '1.6.10',
+  revision: 0,
   auto_update: true,
   update_strategy: 'git_tag',
   component: 'gui',
