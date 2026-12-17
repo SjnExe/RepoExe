@@ -270,8 +270,8 @@ export async function buildMatrixLayer(
           : ['aarch64'];
 
       let maxZram = Number(r.resources?.zram ?? 0);
-      let maxSwap = Number(r.resources?.swap ?? 0);
-      let maxFreeSpace = Boolean(r.resources?.free_space ?? false);
+      let maxSwap = Number(r.resources?.swap ?? 16);
+      let maxFreeSpace = Boolean(r.resources?.free_space ?? true);
       let maxTmpfs = Math.min(6, Number(r.resources?.tmpfs ?? 2));
 
       const buildDepClauses = parseDependencyList(r.build_deps || []);
@@ -281,8 +281,8 @@ export async function buildMatrixLayer(
         if (existsSync(depRecipePath)) {
           const dr = dag.recipes[depName] || parseRecipe(depRecipePath);
           maxZram = Math.max(maxZram, Number(dr.resources.zram ?? 0));
-          maxSwap = Math.max(maxSwap, Number(dr.resources.swap ?? 0));
-          maxFreeSpace = maxFreeSpace || Boolean(dr.resources.free_space ?? false);
+          maxSwap = Math.max(maxSwap, Number(dr.resources.swap ?? 16));
+          maxFreeSpace = maxFreeSpace || Boolean(dr.resources.free_space ?? true);
           maxTmpfs = Math.max(maxTmpfs, Math.min(6, Number(dr.resources.tmpfs ?? 2)));
         }
       }
@@ -322,7 +322,7 @@ export async function buildMatrixLayer(
           targetArch,
           checkArch,
           isArchAll,
-          heavy: Boolean(r.heavy_build || maxSwap > 0 || maxZram > 0 || isDynamicHeavy),
+          heavy: Boolean(r.heavy_build || maxSwap > 16 || maxZram > 0 || isDynamicHeavy),
           cache: Boolean(r.cache),
           buildSystem: r.build_system || 'custom',
           zram: maxZram,

@@ -8,7 +8,7 @@ inputs:
   swap:
     description: 'Size of NVMe disk swapfile in GB'
     required: false
-    default: '0'
+    default: '16'
   algorithm:
     description: 'Compression algorithm for zram'
     required: false
