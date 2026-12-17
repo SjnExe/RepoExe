@@ -95,7 +95,7 @@ jobs:
                   --title "chore(auto-update): [auto-update] bulk update (${UPDATED_COUNT} packages)" \
                   --body "$(printf "Automated fast-lane package updates:\n\n%b" "$BODY_LINES")" \
                   --base main \
-                  --head "$BULK_BRANCH" || true
+                  --head "$BULK_BRANCH"
                 gh pr merge "$BULK_BRANCH" --auto --squash || true
               fi
               git checkout main
@@ -144,7 +144,7 @@ jobs:
               --title "feat($PKG): [auto-update] update to $NEW" \
               --body "Automated heavy-lane update from \`$OLD\` to \`$NEW\`." \
               --base main \
-              --head "$BRANCH_NAME" || true
+              --head "$BRANCH_NAME"
             gh pr merge "$BRANCH_NAME" --auto --squash || true
             git checkout main
           done < <(jq -c '.[] | select(.heavy == true)' updates.json)
@@ -181,7 +181,7 @@ jobs:
                   --title "chore(auto-update): [auto-update] ABI revision bump (${BUMPED_COUNT} packages)" \
                   --body "$(printf "Automated ABI/SONAME revision bumps:\n\n%b" "$ABI_BODY")" \
                   --base main \
-                  --head "$ABI_BRANCH" || true
+                  --head "$ABI_BRANCH"
                 gh pr merge "$ABI_BRANCH" --auto --squash || true
               fi
               git checkout main
@@ -224,7 +224,7 @@ jobs:
               --title "fix($PKG): [auto-update] ABI revision bump (r${NEW_REV})" \
               --body "Automated heavy-lane ABI/SONAME revision bump (\`rev ${OLD_REV}\` -> \`${NEW_REV}\`).\n\n- Missing SONAMEs: \`${MISSING}\`\n- Changed deps: ${DEPS}" \
               --base main \
-              --head "$BRANCH_NAME" || true
+              --head "$BRANCH_NAME"
             gh pr merge "$BRANCH_NAME" --auto --squash || true
             git checkout main
           done < <(jq -c '.[] | select(.heavy == true)' revbumps.json)
