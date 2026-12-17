@@ -9,7 +9,8 @@ export function formatDebianVersion(
 ): string {
   const revision = recipe.revision ?? 0;
   const epoch = recipe.epoch ?? 0;
-  const verBody = revision > 0 ? `${recipe.version}-${revision}` : recipe.version;
+  const verBody =
+    revision > 0 || recipe.version.includes('-') ? `${recipe.version}-${revision}` : recipe.version;
   return epoch > 0 ? `${epoch}:${verBody}` : verBody;
 }
 
@@ -22,7 +23,8 @@ export function formatDebianFilenameVersion(
 ): string {
   const revision = recipe.revision ?? 0;
   const epoch = recipe.epoch ?? 0;
-  const verBody = revision > 0 ? `${recipe.version}-${revision}` : recipe.version;
+  const verBody =
+    revision > 0 || recipe.version.includes('-') ? `${recipe.version}-${revision}` : recipe.version;
   return epoch > 0 ? `${epoch}_${verBody}` : verBody;
 }
 

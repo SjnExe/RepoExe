@@ -62,6 +62,13 @@ test('formatDebianVersion handles epoch and revision', () => {
 
   recipe.epoch = 2;
   expect(formatDebianVersion(recipe)).toBe('2:1.0.0-1');
+
+  expect(formatDebianVersion({ version: '1.4.5-canary.20261216.1', revision: 0 })).toBe(
+    '1.4.5-canary.20261216.1-0',
+  );
+  expect(formatDebianVersion({ version: '1.4.5-canary.20261216.1', revision: 1 })).toBe(
+    '1.4.5-canary.20261216.1-1',
+  );
 });
 
 test('extractDebArch handles all supported architectures including underscores', () => {
