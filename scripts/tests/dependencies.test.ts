@@ -907,7 +907,10 @@ test('fetchSingleDep skips -doc shortcut when activeConstraints contains version
   mkdirSync(tmpDest, { recursive: true });
   const privatePrefix = mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'dep-doc-test-prefix-'));
   const oldPrefix = process.env.PREFIX;
+  const origFetch = globalThis.fetch;
   process.env.PREFIX = privatePrefix;
+  globalThis.fetch = (async () =>
+    new Response('Not Found', { status: 404 })) as unknown as typeof fetch;
   try {
     const fetched = new Set<string>();
     const selectedVersions = new Map<string, string>();
@@ -932,6 +935,7 @@ test('fetchSingleDep skips -doc shortcut when activeConstraints contains version
     expect(ok).toBeFalse();
     expect(fetched.has('unmapped-doc')).toBeFalse();
   } finally {
+    globalThis.fetch = origFetch;
     if (oldPrefix !== undefined) {
       process.env.PREFIX = oldPrefix;
     } else {
