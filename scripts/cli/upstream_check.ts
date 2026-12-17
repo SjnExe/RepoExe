@@ -604,7 +604,7 @@ async function main(): Promise<void> {
               ...(latest.sha256 ? { sha256: latest.sha256 } : {}),
               heavy: Boolean(
                 recipe.heavy_build ||
-                (recipe.resources?.swap ?? 0) > 0 ||
+                (recipe.resources?.swap ?? 16) > 16 ||
                 (recipe.resources?.zram ?? 0) > 0,
               ),
               maintainer: recipe.maintainer,

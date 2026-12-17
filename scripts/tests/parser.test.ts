@@ -82,7 +82,7 @@ test('parseRecipe applies heavy_build resource defaults when unspecified', () =>
     );
     const r1 = parseRecipe(tmp);
     expect(r1.resources.zram).toBe(16);
-    expect(r1.resources.swap).toBe(0);
+    expect(r1.resources.swap).toBe(16);
     expect(r1.resources.free_space).toBe(true);
     expect(r1.resources.tmpfs).toBe(0);
 
@@ -112,7 +112,7 @@ export default defineRecipe({
     );
     const r3 = parseRecipe(tmp);
     expect(r3.resources.zram).toBe(16);
-    expect(r3.resources.swap).toBe(0);
+    expect(r3.resources.swap).toBe(16);
     expect(r3.resources.free_space).toBe(true);
     expect(r3.resources.tmpfs).toBe(0);
   } finally {
