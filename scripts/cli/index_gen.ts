@@ -21,6 +21,8 @@ import {
   extractDebArch,
   generateFlatAptRepo,
   getDebMultiArch,
+  parseAptPackagesIndex,
+  type PrecomputedAptEntry,
 } from '../builders/debian.ts';
 import {
   type DependencyClause,
@@ -959,11 +961,39 @@ export function filterPublishableArtifacts(
   return Array.from(currentEligibleSet);
 }
 
+async function downloadReleaseAssetBuffer(
+  asset: { url?: string; browser_download_url?: string },
+  ghToken?: string,
+): Promise<Buffer | null> {
+  try {
+    let resp: Response;
+    if (ghToken && asset.url) {
+      resp = await fetch(asset.url, {
+        headers: {
+          Authorization: `Bearer ${ghToken}`,
+          Accept: 'application/octet-stream',
+        },
+      });
+    } else if (asset.browser_download_url) {
+      resp = await fetch(asset.browser_download_url);
+    } else {
+      return null;
+    }
+    if (!resp.ok) {
+      return null;
+    }
+    return Buffer.from(await resp.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchExistingReleaseAssetsToArtifacts(
   artPath: string,
   eligibleStagedDebs?: Set<string>,
   allStagedDebs?: string[],
   retainedRemoteDir?: string,
+  precomputedEntriesOut?: PrecomputedAptEntry[],
 ): Promise<Map<string, ReleaseAssetInfo[]>> {
   const assetMap = new Map<string, ReleaseAssetInfo[]>();
   if (process.env.REPOEXE_SKIP_REMOTE === '1') {
@@ -1038,6 +1068,52 @@ export async function fetchExistingReleaseAssetsToArtifacts(
     } catch (err) {
       throw new Error(
         `Failed to load recipe dependency graph for repository index: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  const ghToken = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+  const cachedAptIndex = new Map<string, PrecomputedAptEntry>();
+  if (precomputedEntriesOut) {
+    for (const rel of releases) {
+      if (rel.draft) {
+        continue;
+      }
+      const tag = String(rel.tag_name || '');
+      if (!tag.startsWith('apt-')) {
+        continue;
+      }
+      const assets = (rel.assets || []) as Array<{
+        name?: string;
+        url?: string;
+        browser_download_url?: string;
+        state?: string;
+      }>;
+      const pkgAsset =
+        assets.find(
+          (a) => a.name === 'Packages.gz' && (!('state' in a) || a.state === 'uploaded'),
+        ) ||
+        assets.find((a) => a.name === 'Packages' && (!('state' in a) || a.state === 'uploaded'));
+      if (!pkgAsset) {
+        continue;
+      }
+      const buf = await downloadReleaseAssetBuffer(pkgAsset, ghToken);
+      if (!buf) {
+        continue;
+      }
+      try {
+        const text =
+          pkgAsset.name === 'Packages.gz'
+            ? Buffer.from(Bun.gunzipSync(new Uint8Array(buf))).toString('utf-8')
+            : buf.toString('utf-8');
+        for (const [debName, entry] of parseAptPackagesIndex(text)) {
+          cachedAptIndex.set(debName, entry);
+        }
+      } catch {}
+    }
+    if (cachedAptIndex.size > 0) {
+      console.log(
+        `⚡ Loaded ${cachedAptIndex.size} cached APT package entries from published apt-* indexes.`,
       );
     }
   }
@@ -1118,42 +1194,38 @@ export async function fetchExistingReleaseAssetsToArtifacts(
         allStagedDebs?.includes(targetFile) && !eligibleStagedDebs?.has(targetFile),
       );
       if (!existsSync(targetFile) || isRejectedStagedFile) {
+        const cached = precomputedEntriesOut ? cachedAptIndex.get(name) : undefined;
+        const assetSize = typeof asset.size === 'number' ? asset.size : 0;
+        const assetDigest = typeof asset.digest === 'string' ? asset.digest : '';
+        const digestMatches =
+          !assetDigest.startsWith('sha256:') ||
+          (cached !== undefined &&
+            assetDigest.slice('sha256:'.length).toLowerCase() === cached.sha256.toLowerCase());
+        const sizeMatches = cached !== undefined && (assetSize === 0 || cached.size === assetSize);
+
+        if (cached && sizeMatches && digestMatches) {
+          precomputedEntriesOut!.push(cached);
+          continue;
+        }
+
         console.log(`⚡ Downloading existing published asset for index accumulation: ${name}...`);
-        let downloadOk = false;
-        try {
-          const ghToken = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
-          let resp: Response;
-          if (ghToken && asset.url) {
-            resp = await fetch(asset.url, {
-              headers: {
-                Authorization: `Bearer ${ghToken}`,
-                Accept: 'application/octet-stream',
-              },
-            });
-          } else {
-            resp = await fetch(downloadUrl);
-          }
-          if (resp.ok) {
-            const buf = Buffer.from(await resp.arrayBuffer());
-            if (isRejectedStagedFile) {
-              const runRetainedDir = retainedRemoteDir || join(artPath, '.retained_remote');
-              mkdirSync(runRetainedDir, { recursive: true });
-              const retainedFile = join(runRetainedDir, name);
-              const partialRetained = `${retainedFile}.partial`;
-              writeFileSync(partialRetained, buf);
-              renameSync(partialRetained, retainedFile);
-            } else {
-              const partialFile = `${targetFile}.partial`;
-              writeFileSync(partialFile, buf);
-              renameSync(partialFile, targetFile);
-            }
-            downloadOk = true;
-          }
-        } catch {}
-        if (!downloadOk) {
+        const buf = await downloadReleaseAssetBuffer(asset, ghToken);
+        if (!buf) {
           throw new Error(
             `Failed to download required release asset '${name}' for package '${pkg}'.`,
           );
+        }
+        if (isRejectedStagedFile) {
+          const runRetainedDir = retainedRemoteDir || join(artPath, '.retained_remote');
+          mkdirSync(runRetainedDir, { recursive: true });
+          const retainedFile = join(runRetainedDir, name);
+          const partialRetained = `${retainedFile}.partial`;
+          writeFileSync(partialRetained, buf);
+          renameSync(partialRetained, retainedFile);
+        } else {
+          const partialFile = `${targetFile}.partial`;
+          writeFileSync(partialFile, buf);
+          renameSync(partialFile, targetFile);
         }
       }
     }
@@ -2912,8 +2984,9 @@ export async function prepareSite(
       }
     }
 
-    // 2. Fetch existing release assets
+    // 2. Fetch existing release assets (reusing published apt-* Packages metadata where valid)
     let releaseAssetMap = new Map<string, ReleaseAssetInfo[]>();
+    const precomputedEntries: PrecomputedAptEntry[] = [];
     if (!shouldSkipRemote) {
       try {
         releaseAssetMap = await fetchExistingReleaseAssetsToArtifacts(
@@ -2921,6 +2994,7 @@ export async function prepareSite(
           globalEligibleArtifacts,
           allStagedDebs,
           runRetainedDir,
+          precomputedEntries,
         );
       } catch (err: unknown) {
         throw new Error(
@@ -2929,7 +3003,15 @@ export async function prepareSite(
       }
     }
 
-    // 3. Copy accumulated artifacts to aptStaging
+    const retainedAssetNames = new Set<string>();
+    for (const assets of releaseAssetMap.values()) {
+      for (const a of assets) {
+        retainedAssetNames.add(a.name);
+      }
+    }
+    const enforceRetainedFilter = !shouldSkipRemote && retainedAssetNames.size > 0;
+
+    // 3. Copy accumulated artifacts to aptStaging (excluding superseded/stale cached debs)
     if (existsSync(aptStaging)) {
       rmSync(aptStaging, { recursive: true, force: true });
     }
@@ -2948,6 +3030,13 @@ export async function prepareSite(
           } else if (entry.isFile()) {
             if (entry.name.endsWith('.deb')) {
               if (stagedDebsSet.has(full) && !globalEligibleArtifacts.has(full)) {
+                if (enforceRetainedFilter && !retainedAssetNames.has(entry.name)) {
+                  rmSync(full, { force: true });
+                }
+                continue;
+              }
+              if (enforceRetainedFilter && !retainedAssetNames.has(entry.name)) {
+                rmSync(full, { force: true });
                 continue;
               }
               copyFileSync(full, join(aptStaging, entry.name));
@@ -2983,7 +3072,11 @@ export async function prepareSite(
     }
     mkdirSync(aptReleasesDir, { recursive: true });
 
-    const aptContext = buildAptMetadataContext(aptStaging, join(process.cwd(), 'pkg'));
+    const aptContext = buildAptMetadataContext(
+      aptStaging,
+      join(process.cwd(), 'pkg'),
+      precomputedEntries,
+    );
     const components = Array.from(aptContext.components).sort();
     const requireSigned =
       Boolean(process.env.GPG_PRIVATE_KEY) || process.env.REQUIRE_APT_SIGNING === 'true';

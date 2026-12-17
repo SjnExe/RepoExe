@@ -18,6 +18,7 @@ import {
   extractDebArch,
   generateAptMetadata,
   generateFlatAptRepo,
+  parseAptPackagesIndex,
 } from '../builders/debian.ts';
 import {
   auditAptPoolFileCollisions,
@@ -467,6 +468,97 @@ test('auditAptPoolFileCollisions detects overlapping files without Replaces/Conf
 
     const allowed = auditAptPoolFileCollisions(tmpDir, [debA, debC]);
     expect(allowed).toEqual([]);
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('parseAptPackagesIndex extracts control stanzas and checksums without Filename/Size/hashes', (): void => {
+  const packagesText = [
+    'Package: performous',
+    'Version: 1.3.1-3',
+    'Architecture: aarch64',
+    'Maintainer: @SjnExe',
+    'Description: Karaoke game',
+    ' Multi-line description',
+    'Filename: performous/performous_1.3.1-3_aarch64.deb',
+    'Size: 54522704',
+    'MD5sum: deadbeef',
+    'SHA256: cafebabe',
+    '',
+    '',
+  ].join('\n');
+
+  const parsed = parseAptPackagesIndex(packagesText);
+  expect(parsed.size).toBe(1);
+  const entry = parsed.get('performous_1.3.1-3_aarch64.deb');
+  expect(entry).toBeDefined();
+  expect(entry?.size).toBe(54522704);
+  expect(entry?.md5).toBe('deadbeef');
+  expect(entry?.sha256).toBe('cafebabe');
+  expect(entry?.controlInfo).toContain('Multi-line description');
+  expect(entry?.controlInfo).not.toContain('Filename:');
+  expect(entry?.controlInfo).not.toContain('SHA256:');
+});
+
+test('buildAptMetadataContext deduplicates superseded deb versions and supports precomputed entries', (): void => {
+  const tmpDir = mkdtempSync(join(tmpdir(), 'test-apt-dedup-'));
+  const debPoolDir = join(tmpDir, 'pool');
+  const pkgDir = join(tmpDir, 'pkg');
+  const outDir = join(tmpDir, 'out');
+  mkdirSync(debPoolDir, { recursive: true });
+  mkdirSync(join(pkgDir, 'foo'), { recursive: true });
+  mkdirSync(join(pkgDir, 'bar'), { recursive: true });
+  mkdirSync(outDir, { recursive: true });
+
+  writeFileSync(
+    join(pkgDir, 'foo', 'recipe.ts'),
+    `export default { name: 'foo', version: '1.3.1', revision: 3, component: 'gui', arches: ['aarch64'], description: 'Foo', license: 'MIT', homepage: 'https://example.com' };`,
+  );
+  writeFileSync(
+    join(pkgDir, 'bar', 'recipe.ts'),
+    `export default { name: 'bar', version: '2.0.0', revision: 1, component: 'gui', arches: ['aarch64'], description: 'Bar', license: 'MIT', homepage: 'https://example.com' };`,
+  );
+
+  const buildDeb = (version: string): void => {
+    const root = join(tmpDir, `root-foo-${version}`);
+    mkdirSync(join(root, 'DEBIAN'), { recursive: true });
+    chmodSync(root, 0o755);
+    chmodSync(join(root, 'DEBIAN'), 0o755);
+    writeFileSync(
+      join(root, 'DEBIAN', 'control'),
+      `Package: foo\nVersion: ${version}\nArchitecture: aarch64\nMaintainer: Test <t@example.com>\nDescription: Foo\n`,
+    );
+    chmodSync(join(root, 'DEBIAN', 'control'), 0o644);
+    const res = spawnSync('dpkg-deb', ['-b', root, join(debPoolDir, `foo_${version}_aarch64.deb`)]);
+    if (res.status !== 0) {
+      throw new Error(`dpkg-deb failed: ${res.stderr?.toString()}`);
+    }
+  };
+
+  try {
+    buildDeb('1.3.1-1');
+    buildDeb('1.3.1-3');
+
+    const precomputed = [
+      {
+        debName: 'bar_2.0.0-1_aarch64.deb',
+        controlInfo:
+          'Package: bar\nVersion: 2.0.0-1\nArchitecture: aarch64\nMaintainer: Test <t@example.com>\nDescription: Bar',
+        size: 12345,
+        md5: '0123456789abcdef0123456789abcdef',
+        sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      },
+    ];
+
+    const ctx = buildAptMetadataContext(debPoolDir, pkgDir, precomputed);
+    const suiteDir = generateFlatAptRepo(outDir, 'gui', ctx, false);
+    const packagesText = readFileSync(join(suiteDir, 'Packages'), 'utf-8');
+
+    expect(packagesText).toContain('Filename: foo/foo_1.3.1-3_aarch64.deb');
+    expect(packagesText).not.toContain('foo_1.3.1-1_aarch64.deb');
+    expect(packagesText).toContain('Filename: bar/bar_2.0.0-1_aarch64.deb');
+    expect(packagesText).toContain('Size: 12345');
   } finally {
     rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -938,11 +938,22 @@ interface ParsedProvideEntry {
   version?: string;
 }
 
+export interface PrecomputedAptEntry {
+  debName: string;
+  controlInfo: string;
+  size: number;
+  md5: string;
+  sha256: string;
+}
+
 interface CandidateDeb {
   debName: string;
   debArch: string;
   controlInfo: string;
-  debPath: string;
+  debPath?: string;
+  size?: number;
+  md5?: string;
+  sha256?: string;
   pkgName: string;
   releaseTag: string;
   pkgVersion: string;
@@ -959,9 +970,129 @@ export interface AptMetadataContext {
   components: Set<string>;
 }
 
+/** Parse a Debian `Packages` index into reusable per-deb entries keyed by deb filename. */
+export function parseAptPackagesIndex(packagesText: string): Map<string, PrecomputedAptEntry> {
+  const entries = new Map<string, PrecomputedAptEntry>();
+  const normalized = packagesText.replace(/\r\n/g, '\n');
+  const stanzas = normalized.split(/\n{2,}/);
+
+  for (const rawStanza of stanzas) {
+    const stanza = rawStanza.trim();
+    if (!stanza) {
+      continue;
+    }
+    const filename = extractDebianField(stanza, 'Filename');
+    const sizeStr = extractDebianField(stanza, 'Size');
+    const md5 = extractDebianField(stanza, 'MD5sum');
+    const sha256 = extractDebianField(stanza, 'SHA256');
+    const size = sizeStr ? Number.parseInt(sizeStr, 10) : Number.NaN;
+    if (!filename || !Number.isFinite(size) || size <= 0 || !md5 || !sha256) {
+      continue;
+    }
+
+    const controlLines: string[] = [];
+    let skippingContinuation = false;
+    for (const line of stanza.split('\n')) {
+      if (/^[ \t]/.test(line)) {
+        if (!skippingContinuation) {
+          controlLines.push(line);
+        }
+        continue;
+      }
+      const lower = line.toLowerCase();
+      if (
+        lower.startsWith('filename:') ||
+        lower.startsWith('size:') ||
+        lower.startsWith('md5sum:') ||
+        lower.startsWith('sha256:')
+      ) {
+        skippingContinuation = true;
+        continue;
+      }
+      skippingContinuation = false;
+      controlLines.push(line);
+    }
+
+    const controlInfo = controlLines.join('\n').trim();
+    const debName = basename(filename);
+    if (!debName.endsWith('.deb') || !controlInfo) {
+      continue;
+    }
+    entries.set(debName, { debName, controlInfo, size, md5, sha256 });
+  }
+
+  return entries;
+}
+
+function buildCandidateFromControlInfo(
+  debName: string,
+  controlInfo: string,
+  pkgComponentMap: Map<string, string>,
+  pkgReleaseTagMap: Map<string, string>,
+  extra: { debPath?: string; size?: number; md5?: string; sha256?: string },
+): CandidateDeb | null {
+  const declaredArch = extractDebianField(controlInfo, 'Architecture') || '';
+  if (!declaredArch || !CANONICAL_ARCHES.has(normalizeArch(declaredArch))) {
+    return null;
+  }
+  const debArch = extractDebArch(debName);
+  if (
+    debArch !== 'unknown' &&
+    (!CANONICAL_ARCHES.has(normalizeArch(declaredArch)) ||
+      normalizeArch(declaredArch) !== normalizeArch(debArch))
+  ) {
+    return null;
+  }
+  const pkgName = extractDebianField(controlInfo, 'Package') || debName.split('_')[0];
+  const pkgVersion = extractDebianField(controlInfo, 'Version') || parseFilenameDebVersion(debName);
+  const provides: ParsedProvideEntry[] = [];
+  const provVal = extractDebianField(controlInfo, 'Provides');
+  if (provVal) {
+    for (const provClause of parseDependencyList([provVal])) {
+      for (const provTok of provClause) {
+        const pName = provTok.name.split(':')[0].trim();
+        if (pName) {
+          provides.push({ name: pName, version: provTok.versionConstraint?.version });
+        }
+      }
+    }
+  }
+  const multiArch = extractDebianField(controlInfo, 'Multi-Arch') || undefined;
+  const component = pkgComponentMap.get(pkgName) || 'main';
+  const releaseTag = pkgReleaseTagMap.get(pkgName) || pkgName;
+  return {
+    debName,
+    debArch: declaredArch,
+    controlInfo,
+    ...extra,
+    pkgName,
+    releaseTag,
+    pkgVersion,
+    component,
+    provides,
+    multiArch,
+  };
+}
+
+function getCandidateChecksums(cand: CandidateDeb): { size: number; md5: string; sha256: string } {
+  if (cand.debPath) {
+    const content = readFileSync(cand.debPath);
+    return {
+      size: content.length,
+      md5: new Bun.CryptoHasher('md5').update(content).digest('hex'),
+      sha256: new Bun.CryptoHasher('sha256').update(content).digest('hex'),
+    };
+  }
+  if (cand.size !== undefined && cand.md5 && cand.sha256) {
+    return { size: cand.size, md5: cand.md5, sha256: cand.sha256 };
+  }
+  throw new Error(`Missing debPath and precomputed checksums for candidate '${cand.debName}'`);
+}
+
 export function buildAptMetadataContext(
   outputDir: string,
   packagesDir: string = join(process.cwd(), 'pkg'),
+  precomputedEntries: PrecomputedAptEntry[] = [],
 ): AptMetadataContext {
   const debFiles = existsSync(outputDir)
     ? readdirSync(outputDir)
@@ -991,60 +1122,60 @@ export function buildAptMetadataContext(
     }
   }
 
-  const allCandidates: CandidateDeb[] = [];
+  const parsedCandidates: CandidateDeb[] = [];
+  const seenDebNames = new Set<string>();
 
   for (const debName of debFiles) {
     const debPath = join(outputDir, debName);
     const res = spawnSync('dpkg-deb', ['-f', debPath], { encoding: 'utf-8' });
     if (res.status === 0 && res.stdout) {
-      const controlInfo = res.stdout.trim();
-      const declaredArch = extractDebianField(controlInfo, 'Architecture') || '';
-
-      if (!declaredArch || !CANONICAL_ARCHES.has(normalizeArch(declaredArch))) {
-        continue;
-      }
-      const debArch = extractDebArch(debName);
-      if (
-        debArch !== 'unknown' &&
-        (!CANONICAL_ARCHES.has(normalizeArch(declaredArch)) ||
-          normalizeArch(declaredArch) !== normalizeArch(debArch))
-      ) {
-        continue;
-      }
-      const effectiveArch = declaredArch;
-      const pkgName = extractDebianField(controlInfo, 'Package') || debName.split('_')[0];
-      const pkgVersion =
-        extractDebianField(controlInfo, 'Version') || parseFilenameDebVersion(debName);
-      const provides: ParsedProvideEntry[] = [];
-      const provVal = extractDebianField(controlInfo, 'Provides');
-      if (provVal) {
-        for (const provClause of parseDependencyList([provVal])) {
-          for (const provTok of provClause) {
-            const pName = provTok.name.split(':')[0].trim();
-            if (pName) {
-              provides.push({ name: pName, version: provTok.versionConstraint?.version });
-            }
-          }
-        }
-      }
-      const multiArch = extractDebianField(controlInfo, 'Multi-Arch') || undefined;
-      const component = pkgComponentMap.get(pkgName) || 'main';
-      const releaseTag = pkgReleaseTagMap.get(pkgName) || pkgName;
-      const cand: CandidateDeb = {
+      const cand = buildCandidateFromControlInfo(
         debName,
-        debArch: effectiveArch,
-        controlInfo,
-        debPath,
-        pkgName,
-        releaseTag,
-        pkgVersion,
-        component,
-        provides,
-        multiArch,
-      };
-      allCandidates.push(cand);
+        res.stdout.trim(),
+        pkgComponentMap,
+        pkgReleaseTagMap,
+        { debPath },
+      );
+      if (cand) {
+        parsedCandidates.push(cand);
+        seenDebNames.add(debName);
+      }
     }
   }
+
+  for (const entry of precomputedEntries) {
+    if (seenDebNames.has(entry.debName)) {
+      continue;
+    }
+    const cand = buildCandidateFromControlInfo(
+      entry.debName,
+      entry.controlInfo,
+      pkgComponentMap,
+      pkgReleaseTagMap,
+      { size: entry.size, md5: entry.md5, sha256: entry.sha256 },
+    );
+    if (cand) {
+      parsedCandidates.push(cand);
+      seenDebNames.add(entry.debName);
+    }
+  }
+
+  // Keep only the highest Debian version per (package, arch) so superseded debs never enter Packages.
+  const latestByPkgArch = new Map<string, CandidateDeb>();
+  for (const cand of parsedCandidates) {
+    const archKey = cand.debArch === 'all' ? 'all' : normalizeArch(cand.debArch);
+    const key = `${cand.pkgName}:${archKey}`;
+    const existing = latestByPkgArch.get(key);
+    if (!existing) {
+      latestByPkgArch.set(key, cand);
+      continue;
+    }
+    const cmp = compareDebianVersions(cand.pkgVersion, existing.pkgVersion);
+    if (cmp > 0 || (cmp === 0 && cand.debPath && !existing.debPath)) {
+      latestByPkgArch.set(key, cand);
+    }
+  }
+  const allCandidates = Array.from(latestByPkgArch.values());
 
   const versionCache = new Map<string, boolean>();
   const allArches = new Set<string>();
@@ -1297,10 +1428,7 @@ export function generateAptMetadata(
   });
 
   for (const cand of activeCandidates) {
-    const content = readFileSync(cand.debPath);
-    const size = content.length;
-    const md5 = new Bun.CryptoHasher('md5').update(content).digest('hex');
-    const sha256 = new Bun.CryptoHasher('sha256').update(content).digest('hex');
+    const { size, md5, sha256 } = getCandidateChecksums(cand);
     entries.push(
       `${cand.controlInfo}\nFilename: ${cand.debName}\nSize: ${size}\nMD5sum: ${md5}\nSHA256: ${sha256}\n\n`,
     );
@@ -1433,10 +1561,7 @@ export function generateFlatAptRepo(
   );
   const entries: string[] = [];
   for (const cand of sortedCands) {
-    const content = readFileSync(cand.debPath);
-    const size = content.length;
-    const md5 = new Bun.CryptoHasher('md5').update(content).digest('hex');
-    const sha256 = new Bun.CryptoHasher('sha256').update(content).digest('hex');
+    const { size, md5, sha256 } = getCandidateChecksums(cand);
     entries.push(
       `${cand.controlInfo}\nFilename: ${cand.releaseTag}/${cand.debName}\nSize: ${size}\nMD5sum: ${md5}\nSHA256: ${sha256}\n\n`,
     );
