@@ -33,7 +33,8 @@
            return {
              path,
 -            cflags: [...extra, "-Werror=switch", "-Werror=dangling"],
-+            cflags: extra,
-             pch: join(JSC, prefix.header),
+-            pch: join(JSC, prefix.header),
++            cflags: [...extra, ...(attribute !== undefined ? ["-include", join(JSC, prefix.header)] : [])],
++            ...(attribute === undefined && { pch: join(JSC, prefix.header) }),
              ...(bundled !== undefined && { bundled }),
            };
