@@ -28,13 +28,31 @@
          ];
          const prefix = aotPrefixOf(path);
          const bundled = bundledAotSources.get(path);
-@@ -1956,7 +1955,7 @@
+@@ -1956,10 +1955,24 @@
            // (aot/AOT.cmake has the same flags).
            return {
              path,
 -            cflags: [...extra, "-Werror=switch", "-Werror=dangling"],
 -            pch: join(JSC, prefix.header),
-+            cflags: [...extra, ...(attribute !== undefined ? ["-include", join(JSC, prefix.header)] : [])],
-+            ...(attribute === undefined && { pch: join(JSC, prefix.header) }),
++            cflags: [
++              ...extra,
++              ...(attribute !== undefined
++                ? ["-include", join(JSC, "JavaScriptCorePrefix.h"), "-include", join(JSC, prefix.header)]
++                : []),
++            ],
++            ...(attribute !== undefined ? { noPch: true } : { pch: join(JSC, prefix.header) }),
              ...(bundled !== undefined && { bundled }),
            };
+         }
+-        return extra.length > 0 ? { path, cflags: extra } : path;
++        return extra.length > 0
++          ? {
++              path,
++              cflags: [
++                ...extra,
++                ...(attribute !== undefined ? ["-include", join(JSC, "JavaScriptCorePrefix.h")] : []),
++              ],
++              ...(attribute !== undefined && { noPch: true }),
++            }
++          : path;
+       }),
